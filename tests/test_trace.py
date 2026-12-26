@@ -104,6 +104,7 @@ def test_format_trace_includes_backend_target():
                     "region": "ap-northeast-1",
                     "name": "web-alb",
                     "dns_name": "demo.elb.ap-northeast-1.amazonaws.com",
+                    "security_groups": ["sg-0alb (alb-web)"],
                     "backend": {
                         "listener": "HTTPS:443",
                         "used_default": False,
@@ -118,6 +119,7 @@ def test_format_trace_includes_backend_target():
                                 "health": "healthy",
                                 "private_ip": "10.20.1.15",
                                 "target_group": "orders",
+                                "security_groups": ["sg-0webprod (web)"],
                             }
                         ],
                         "notes": [],
@@ -131,3 +133,5 @@ def test_format_trace_includes_backend_target():
     assert "web-alb" in text
     assert "i-0webprod001" in text
     assert "ap-northeast-1" in text
+    assert "sg-0alb (alb-web)" in text
+    assert "sg-0webprod (web)" in text

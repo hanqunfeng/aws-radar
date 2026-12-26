@@ -136,6 +136,10 @@ def format_dns_lookup(result: dict[str, Any]) -> str:
             lines.append(f"   方案: {item['scheme']}")
         if item.get("vpc_id"):
             lines.append(f"   VPC: {item['vpc_id']}")
+        if item.get("security_groups"):
+            lines.append("   安全组: " + ", ".join(item["security_groups"]))
+        elif item.get("kind") in {"application", "classic", "network"}:
+            lines.append("   安全组: 这个负载均衡器当前没有关联安全组")
         for listener in (item.get("backend") or {}).get("listeners") or []:
             lines.append(f"   监听器: {listener.get('listener')}")
             for rule in listener.get("rules") or []:
@@ -145,10 +149,13 @@ def format_dns_lookup(result: dict[str, Any]) -> str:
             for target in listener.get("selected_targets") or []:
                 name = f"（{target['name']}）" if target.get("name") else ""
                 private_ip = f"  私网 {target['private_ip']}" if target.get("private_ip") else ""
+                groups = ""
+                if target.get("security_groups"):
+                    groups = "  安全组 " + ", ".join(target["security_groups"])
                 lines.append(
                     f"     - {target.get('type')} {target.get('id')}{name}"
                     f"  端口 {target.get('port')}  健康状态 {target.get('health') or '-'}"
-                    f"{private_ip}  目标组 {target.get('target_group') or '-'}"
+                    f"{private_ip}  目标组 {target.get('target_group') or '-'}{groups}"
                 )
             for note in listener.get("notes") or []:
                 lines.append(f"     说明: {note}")
@@ -161,6 +168,11 @@ def format_dns_lookup(result: dict[str, Any]) -> str:
             lines.append(
                 f"  - {item['ip']} → 账号 {item.get('account_id', '')}（{item.get('account_label', '')}） / "
                 f"{item.get('region', '')}  {item.get('resource_id', '')}"
+                + (
+                    "  安全组 " + ", ".join(item.get("security_groups") or [])
+                    if item.get("security_groups")
+                    else ""
+                )
             )
         lines.append("")
 

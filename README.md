@@ -133,7 +133,7 @@ aws-ip stale --inventory inventory.json --profiles prod,staging,shared,dev
 aws-ip dns my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
 ```
 
-它会找出这个 DNS 属于哪个账号、哪个区域，并列出监听器、转发规则和后端实例。`dualstack.` 前缀和可用区别名，例如 `ap-northeast-1a.my-alb-....elb.ap-northeast-1.amazonaws.com`，也会识别成同一个负载均衡器。
+它会找出这个 DNS 属于哪个账号、哪个区域，并列出负载均衡器自己的安全组、监听器、转发规则、后端实例，以及这些实例当前挂着的安全组。`dualstack.` 前缀和可用区别名，例如 `ap-northeast-1a.my-alb-....elb.ap-northeast-1.amazonaws.com`，也会识别成同一个负载均衡器。
 
 追踪一个 URL：
 
@@ -141,7 +141,7 @@ aws-ip dns my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod,st
 aws-ip trace https://api.example.com/orders --profiles prod,staging,shared,dev
 ```
 
-它会解析主机名和路径，跟随 DNS，再查找你账号里的负载均衡、CloudFront、API Gateway 或 Global Accelerator。如果落到 Application Load Balancer，还会按主机名和路径匹配转发规则，列出目标组和后端实例。
+它会解析主机名和路径，跟随 DNS，再查找你账号里的负载均衡、CloudFront、API Gateway 或 Global Accelerator。如果落到 Application Load Balancer，还会按主机名和路径匹配转发规则，列出目标组、后端实例，以及负载均衡器和后端实例当前挂着的安全组。
 
 没有真实账号时，可以用样例清单看输出格式：
 

@@ -56,6 +56,11 @@ def format_trace(result: dict[str, Any]) -> str:
                 f"{item.get('resource_id', '')}"
                 + (f"  {item.get('instance_id')}" if item.get("instance_id") else "")
                 + (f"  {item.get('description')}" if item.get("description") else "")
+                + (
+                    "  安全组 " + ", ".join(item.get("security_groups") or [])
+                    if item.get("security_groups")
+                    else ""
+                )
             )
         lines.append("")
     elif dns["ipv4"] or dns["ipv6"]:
@@ -85,6 +90,10 @@ def _format_frontend(index: int, item: dict[str, Any]) -> list[str]:
         lines.append(f"   方案: {item['scheme']}")
     if item.get("vpc_id"):
         lines.append(f"   VPC: {item['vpc_id']}")
+    if item.get("security_groups"):
+        lines.append("   安全组: " + ", ".join(item["security_groups"]))
+    elif item.get("kind") in {"application", "network", "classic", "gateway"}:
+        lines.append("   安全组: 这个负载均衡器当前没有关联安全组")
     if item.get("matched_by"):
         lines.append(f"   匹配方式: {item['matched_by']}")
     if item.get("aliases"):
@@ -112,10 +121,13 @@ def _format_frontend(index: int, item: dict[str, Any]) -> list[str]:
             for target in targets:
                 name = f"（{target['name']}）" if target.get("name") else ""
                 private_ip = f"  私网 {target['private_ip']}" if target.get("private_ip") else ""
+                groups = ""
+                if target.get("security_groups"):
+                    groups = "  安全组 " + ", ".join(target["security_groups"])
                 lines.append(
                     f"     - {target.get('type')} {target.get('id')}{name}"
                     f"  端口 {target.get('port')}  健康状态 {target.get('health') or '-'}{private_ip}"
-                    f"  目标组 {target.get('target_group')}"
+                    f"  目标组 {target.get('target_group')}{groups}"
                 )
         for note in backend.get("notes") or []:
             lines.append(f"   说明: {note}")

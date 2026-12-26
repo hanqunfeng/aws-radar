@@ -43,6 +43,7 @@ def test_format_dns_lookup_shows_account_and_target():
                     "dns_name": "my-alb-123.elb.ap-northeast-1.amazonaws.com",
                     "scheme": "internet-facing",
                     "vpc_id": "vpc-1",
+                    "security_groups": ["sg-0alb (alb-web)"],
                     "backend": {
                         "listeners": [
                             {
@@ -57,6 +58,7 @@ def test_format_dns_lookup_shows_account_and_target():
                                         "health": "healthy",
                                         "private_ip": "10.20.1.15",
                                         "target_group": "web",
+                                        "security_groups": ["sg-0webprod (web)"],
                                     }
                                 ],
                                 "notes": [],
@@ -72,3 +74,5 @@ def test_format_dns_lookup_shows_account_and_target():
     assert "111122223333" in text
     assert "ap-northeast-1" in text
     assert "i-0webprod001" in text
+    assert "sg-0alb (alb-web)" in text
+    assert "sg-0webprod (web)" in text

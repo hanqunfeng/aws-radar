@@ -256,7 +256,9 @@ def _find_regional_frontends(
                             "dns_name": dns_name,
                             "scheme": balancer.get("Scheme", ""),
                             "vpc_id": balancer.get("VpcId", ""),
-                            "security_groups": list(balancer.get("SecurityGroups") or []),
+                            "security_groups": _group_labels(
+                                factory, region, list(balancer.get("SecurityGroups") or [])
+                            ),
                         }
                     )
 
@@ -283,6 +285,9 @@ def _find_regional_frontends(
                         "scheme": balancer.get("Scheme", ""),
                         "vpc_id": balancer.get("VPCId", ""),
                         "instances": [item.get("InstanceId", "") for item in balancer.get("Instances") or []],
+                        "security_groups": _group_labels(
+                            factory, region, list(balancer.get("SecurityGroups") or [])
+                        ),
                     }
                 )
 
@@ -356,7 +361,10 @@ def expand_load_balancer(
     if frontend["kind"] == "classic":
         return {
             "listener": f"classic:{port}",
-            "selected_targets": [{"type": "instance", "id": item} for item in frontend.get("instances") or []],
+            "selected_targets": [
+                _describe_target(factory, frontend["region"], "", "instance", item, None, "")
+                for item in frontend.get("instances") or []
+            ],
             "notes": ["经典负载均衡器按已注册实例列出，不区分 URL 路径"],
         }
 
@@ -482,18 +490,55 @@ def _describe_target(
         "health": health,
         "name": "",
         "private_ip": "",
+        "security_groups": [],
     }
     if target_type == "instance" and target_id:
         try:
             reservations = factory("ec2", region).describe_instances(InstanceIds=[target_id]).get("Reservations", [])
             instance = reservations[0]["Instances"][0]
             detail["private_ip"] = instance.get("PrivateIpAddress", "")
+            detail["security_groups"] = [
+                f"{group.get('GroupId', '')} ({group.get('GroupName', '')})".strip()
+                for group in instance.get("SecurityGroups") or []
+                if group.get("GroupId")
+            ]
             for tag in instance.get("Tags") or []:
                 if tag.get("Key") == "Name":
                     detail["name"] = tag.get("Value", "")
         except (BotoCoreError, ClientError, IndexError, KeyError):
             pass
+    elif target_type == "ip" and target_id:
+        detail["private_ip"] = target_id
+        detail["security_groups"] = _groups_for_private_ip(factory, region, target_id)
     return detail
+
+
+def _group_labels(factory: ClientFactory, region: str, group_ids: list[str]) -> list[str]:
+    ids = [item for item in group_ids if item]
+    if not ids:
+        return []
+    try:
+        groups = factory("ec2", region).describe_security_groups(GroupIds=ids).get("SecurityGroups", [])
+    except (BotoCoreError, ClientError):
+        return ids
+    names = {item.get("GroupId", ""): item.get("GroupName", "") for item in groups}
+    return [f"{group_id} ({names[group_id]})" if names.get(group_id) else group_id for group_id in ids]
+
+
+def _groups_for_private_ip(factory: ClientFactory, region: str, private_ip: str) -> list[str]:
+    try:
+        interfaces = factory("ec2", region).describe_network_interfaces(
+            Filters=[{"Name": "addresses.private-ip-address", "Values": [private_ip]}]
+        ).get("NetworkInterfaces", [])
+    except (BotoCoreError, ClientError):
+        return []
+    labels: list[str] = []
+    for interface in interfaces:
+        for group in interface.get("Groups") or []:
+            label = f"{group.get('GroupId', '')} ({group.get('GroupName', '')})".strip()
+            if group.get("GroupId") and label not in labels:
+                labels.append(label)
+    return labels
 
 
 def expand_all_listeners(factory: ClientFactory, frontend: dict[str, Any]) -> dict[str, Any]:
@@ -503,7 +548,7 @@ def expand_all_listeners(factory: ClientFactory, frontend: dict[str, Any]) -> di
                 {
                     "listener": "classic",
                     "selected_targets": [
-                        {"type": "instance", "id": item, "target_group": "", "port": None, "health": ""}
+                        _describe_target(factory, frontend["region"], "", "instance", item, None, "")
                         for item in frontend.get("instances") or []
                     ],
                     "notes": ["经典负载均衡器按已注册实例列出"],
@@ -561,6 +606,7 @@ def find_load_balancer_by_name(
             "scheme": balancer.get("Scheme", ""),
             "vpc_id": balancer.get("VPCId", ""),
             "instances": [item.get("InstanceId", "") for item in balancer.get("Instances") or []],
+            "security_groups": _group_labels(factory, region, list(balancer.get("SecurityGroups") or [])),
         }
 
     elbv2 = factory("elbv2", region)
@@ -576,4 +622,5 @@ def find_load_balancer_by_name(
         "dns_name": normalize_dns(balancer.get("DNSName", "")),
         "scheme": balancer.get("Scheme", ""),
         "vpc_id": balancer.get("VpcId", ""),
+        "security_groups": _group_labels(factory, region, list(balancer.get("SecurityGroups") or [])),
     }
