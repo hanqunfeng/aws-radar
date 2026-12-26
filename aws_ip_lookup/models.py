@@ -22,6 +22,9 @@ class IpRecord:
     vpc_id: str = ""
     associated: bool = True
     security_groups: tuple[str, ...] = ()
+    instance_type: str = ""
+    public_ip_kind: str = ""
+    allocation_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

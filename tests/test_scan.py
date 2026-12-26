@@ -93,6 +93,7 @@ class FakeEc2:
                                 "Instances": [
                                     {
                                         "InstanceId": "i-1",
+                                        "InstanceType": "t3.medium",
                                         "Tags": [{"Key": "Name", "Value": "web-prod-1"}],
                                     }
                                 ]
@@ -135,6 +136,9 @@ def test_collect_region_inventory_maps_public_and_private_ips():
     assert by_ip["203.0.113.10"].name == "web-prod-1"
     assert by_ip["10.20.1.15"].scope == "private"
     assert by_ip["203.0.113.10"].security_groups == ("sg-web (web)",)
+    assert by_ip["203.0.113.10"].instance_type == "t3.medium"
+    assert by_ip["203.0.113.10"].public_ip_kind == "elastic"
+    assert by_ip["203.0.113.10"].allocation_id == "eipalloc-1"
 
 
 def test_lookup_region_finds_public_ip():

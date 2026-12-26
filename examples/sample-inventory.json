@@ -22,7 +22,10 @@
       "description": "",
       "vpc_id": "vpc-0prodTokyo",
       "associated": true,
-      "security_groups": ["sg-0webprod (web)"]
+      "security_groups": ["sg-0webprod (web)"],
+      "instance_type": "t3.medium",
+      "public_ip_kind": "elastic",
+      "allocation_id": "eipalloc-0webprod"
     },
     {
       "ip": "10.20.1.15",

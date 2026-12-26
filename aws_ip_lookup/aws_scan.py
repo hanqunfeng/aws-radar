@@ -124,8 +124,9 @@ def _name_from_tags(tags: list[dict[str, str]] | None) -> str:
     return ""
 
 
-def _instance_names(ec2: Any, instance_ids: set[str]) -> dict[str, str]:
+def _instance_details(ec2: Any, instance_ids: set[str]) -> tuple[dict[str, str], dict[str, str]]:
     names: dict[str, str] = {}
+    types: dict[str, str] = {}
     ids = [item for item in instance_ids if item]
     for index in range(0, len(ids), 100):
         chunk = ids[index : index + 100]
@@ -137,11 +138,13 @@ def _instance_names(ec2: Any, instance_ids: set[str]) -> dict[str, str]:
                 InstanceIds=chunk,
             )
         except ClientError:
-            return names
+            return names, types
         for reservation in reservations:
             for instance in reservation.get("Instances", []):
-                names[instance["InstanceId"]] = _name_from_tags(instance.get("Tags"))
-    return names
+                instance_id = instance["InstanceId"]
+                names[instance_id] = _name_from_tags(instance.get("Tags"))
+                types[instance_id] = instance.get("InstanceType", "")
+    return names, types
 
 
 def _describe_enis(ec2: Any, filters: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
@@ -166,11 +169,15 @@ def _records_from_eni(
     profile: str,
     region: str,
     instance_names: dict[str, str],
+    instance_types: dict[str, str] | None = None,
+    elastic_ips: dict[str, str] | None = None,
 ) -> list[IpRecord]:
     records: list[IpRecord] = []
     attachment = eni.get("Attachment") or {}
     instance_id = attachment.get("InstanceId", "")
     name = instance_names.get(instance_id, "")
+    instance_type = (instance_types or {}).get(instance_id, "")
+    elastic = elastic_ips or {}
     interface_type = eni.get("InterfaceType", "")
     description = eni.get("Description", "")
     vpc_id = eni.get("VpcId", "")
@@ -202,6 +209,9 @@ def _records_from_eni(
                 description=description,
                 vpc_id=vpc_id,
                 security_groups=security_groups,
+                instance_type=instance_type,
+                public_ip_kind=_public_ip_kind(ip, scope, elastic),
+                allocation_id=elastic.get(ip, "") if scope == "public" else "",
             )
         )
 
@@ -257,6 +267,8 @@ def _records_from_eip(
             private_ip=address.get("PrivateIpAddress", ""),
             description="Elastic IP",
             associated=associated,
+            public_ip_kind="elastic",
+            allocation_id=address.get("AllocationId", ""),
         )
     ]
 
@@ -270,13 +282,41 @@ def _dedupe(records: list[IpRecord]) -> list[IpRecord]:
             chosen[key] = record
             continue
         if existing.resource_type == "eip" and record.resource_type == "eni":
-            chosen[key] = record
+            chosen[key] = _merge_public_ip(record, existing)
+        elif record.resource_type == "eip" and existing.resource_type == "eni":
+            chosen[key] = _merge_public_ip(existing, record)
         elif not existing.name and record.name:
             chosen[key] = record
     return sorted(
         chosen.values(),
         key=lambda item: (item.ip, item.account_id, item.region, item.resource_id),
     )
+
+
+def _public_ip_kind(ip: str, scope: str, elastic_ips: dict[str, str]) -> str:
+    if scope != "public":
+        return ""
+    if ip in elastic_ips:
+        return "elastic"
+    return "auto"
+
+
+def _merge_public_ip(eni_record: IpRecord, eip_record: IpRecord) -> IpRecord:
+    data = eni_record.to_dict()
+    data["security_groups"] = tuple(data.get("security_groups") or ())
+    data["public_ip_kind"] = "elastic"
+    data["allocation_id"] = eip_record.allocation_id or eni_record.allocation_id
+    if not data.get("name") and eip_record.name:
+        data["name"] = eip_record.name
+    return IpRecord.from_dict(data)
+
+
+def _elastic_ip_map(addresses: list[dict[str, Any]]) -> dict[str, str]:
+    return {
+        item["PublicIp"]: item.get("AllocationId", "")
+        for item in addresses
+        if item.get("PublicIp")
+    }
 
 
 def collect_region_inventory(
@@ -294,7 +334,9 @@ def collect_region_inventory(
         for eni in enis
         if (eni.get("Attachment") or {}).get("InstanceId")
     }
-    names = _instance_names(ec2, instance_ids)
+    names, types = _instance_details(ec2, instance_ids)
+    addresses = list(_paginate(ec2, "describe_addresses", "Addresses"))
+    elastic_ips = _elastic_ip_map(addresses)
     records: list[IpRecord] = []
     for eni in enis:
         records.extend(
@@ -305,10 +347,12 @@ def collect_region_inventory(
                 profile=profile,
                 region=region,
                 instance_names=names,
+                instance_types=types,
+                elastic_ips=elastic_ips,
             )
         )
 
-    for address in _paginate(ec2, "describe_addresses", "Addresses"):
+    for address in addresses:
         records.extend(
             _records_from_eip(
                 address,
@@ -364,7 +408,17 @@ def lookup_region(
         for eni in enis
         if (eni.get("Attachment") or {}).get("InstanceId")
     }
-    names = _instance_names(ec2, instance_ids)
+    names, types = _instance_details(ec2, instance_ids)
+    addresses: list[dict[str, Any]] = []
+    if query.version == 4:
+        try:
+            addresses = ec2.describe_addresses(PublicIps=[ip]).get("Addresses", [])
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code not in {"InvalidAddress.NotFound", "InvalidParameterValue"}:
+                raise
+            addresses = []
+    elastic_ips = _elastic_ip_map(addresses)
     records: list[IpRecord] = []
     for eni in enis:
         records.extend(
@@ -376,18 +430,13 @@ def lookup_region(
                 profile=profile,
                 region=region,
                 instance_names=names,
+                instance_types=types,
+                elastic_ips=elastic_ips,
             )
             if record.ip == ip
         )
 
     if query.version == 4:
-        try:
-            addresses = ec2.describe_addresses(PublicIps=[ip]).get("Addresses", [])
-        except ClientError as exc:
-            code = exc.response.get("Error", {}).get("Code", "")
-            if code not in {"InvalidAddress.NotFound", "InvalidParameterValue"}:
-                raise
-            addresses = []
         for address in addresses:
             records.extend(
                 _records_from_eip(

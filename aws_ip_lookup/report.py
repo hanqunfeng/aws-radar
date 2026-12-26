@@ -69,6 +69,13 @@ def _format_record(index: int, record: IpRecord) -> list[str]:
         f"   地址类型: {SCOPE_LABEL.get(record.scope, record.scope)}",
         f"   资源: {resource}",
     ]
+    if record.instance_type:
+        lines.append(f"   机型: {record.instance_type}")
+    if record.scope == "public" and record.public_ip_kind == "elastic":
+        allocation = f"（{record.allocation_id}）" if record.allocation_id else ""
+        lines.append(f"   公网地址: 弹性 IP{allocation}")
+    elif record.scope == "public" and record.public_ip_kind == "auto":
+        lines.append("   公网地址: 自动分配的公网 IP")
     if record.private_ip and record.scope != "private":
         lines.append(f"   对应私网 IP: {record.private_ip}")
     if record.interface_type:

@@ -86,6 +86,8 @@ def test_cli_lookup_shows_security_groups(capsys):
     captured = capsys.readouterr()
     assert code == 0
     assert "sg-0webprod (web)" in captured.out
+    assert "机型: t3.medium" in captured.out
+    assert "公网地址: 弹性 IP" in captured.out
 
 
 def test_cli_lookup_missing_ip(capsys):

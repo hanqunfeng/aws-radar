@@ -108,7 +108,7 @@ aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json --unmatched-hosts
 ```
 
-按 IP 查到资源后，结果里会列出这台资源当前挂着的安全组。
+按 IP 查到资源后，结果里会列出这台资源当前挂着的安全组。如果是 EC2，还会显示机型。外网 IP 会标明它是弹性 IP，还是实例启动时自动分配的公网 IP。
 
 反查哪些安全组规则引用了某个资源：
 
