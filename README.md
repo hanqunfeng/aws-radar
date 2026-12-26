@@ -108,6 +108,14 @@ aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json --unmatched-hosts
 ```
 
+直接用负载均衡器的 DNS 名查询：
+
+```bash
+aws-ip dns my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
+```
+
+它会找出这个 DNS 属于哪个账号、哪个区域，并列出监听器、转发规则和后端实例。`dualstack.` 前缀和可用区别名，例如 `ap-northeast-1a.my-alb-....elb.ap-northeast-1.amazonaws.com`，也会识别成同一个负载均衡器。
+
 追踪一个 URL：
 
 ```bash

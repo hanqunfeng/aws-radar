@@ -22,6 +22,25 @@ ELB_DESCRIPTION = re.compile(
     r"^ELB\s+(?:(?P<kind>app|net)/)?(?P<name>[^/]+)(?:/(?P<suffix>[0-9a-f]+))?$",
     re.IGNORECASE,
 )
+ELB_DNS = re.compile(
+    r"^(?:.+\.)?(?:elb\.[a-z0-9-]+\.amazonaws\.com|[a-z0-9-]+\.elb\.amazonaws\.com)$"
+)
+AZ_PREFIX = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)+-\d[a-z]\.")
+
+
+def canonical_elb_dns(value: str) -> str:
+    name = normalize_dns(value)
+    if name.startswith("dualstack."):
+        name = name[len("dualstack.") :]
+    if AZ_PREFIX.match(name):
+        rest = name.split(".", 1)[1]
+        if ELB_DNS.match(rest):
+            name = rest
+    return name
+
+
+def looks_like_elb_dns(value: str) -> bool:
+    return bool(ELB_DNS.match(canonical_elb_dns(value)))
 
 
 def dns_names_of(values: list[str]) -> set[str]:
@@ -29,6 +48,7 @@ def dns_names_of(values: list[str]) -> set[str]:
     for value in values:
         name = normalize_dns(value)
         names.add(name)
+        names.add(canonical_elb_dns(name))
         if name.startswith("dualstack."):
             names.add(name[len("dualstack.") :])
     return names
@@ -223,7 +243,7 @@ def _find_regional_frontends(
         pages = _safe_call(issues, target.label, region, lambda: list(paginator.paginate()))
         for page in pages or []:
             for balancer in page.get("LoadBalancers", []):
-                dns_name = normalize_dns(balancer.get("DNSName", ""))
+                dns_name = canonical_elb_dns(balancer.get("DNSName", ""))
                 if dns_name in wanted or f"dualstack.{dns_name}" in wanted:
                     found.append(
                         {
@@ -248,7 +268,7 @@ def _find_regional_frontends(
             lambda: elb.describe_load_balancers().get("LoadBalancerDescriptions", []),
         )
         for balancer in classic or []:
-            dns_name = normalize_dns(balancer.get("DNSName", ""))
+            dns_name = canonical_elb_dns(balancer.get("DNSName", ""))
             if dns_name in wanted:
                 found.append(
                     {
@@ -473,6 +493,50 @@ def _describe_target(
         except (BotoCoreError, ClientError, IndexError, KeyError):
             pass
     return detail
+
+
+def expand_all_listeners(factory: ClientFactory, frontend: dict[str, Any]) -> dict[str, Any]:
+    if frontend["kind"] == "classic":
+        return {
+            "listeners": [
+                {
+                    "listener": "classic",
+                    "selected_targets": [
+                        {"type": "instance", "id": item, "target_group": "", "port": None, "health": ""}
+                        for item in frontend.get("instances") or []
+                    ],
+                    "notes": ["经典负载均衡器按已注册实例列出"],
+                }
+            ]
+        }
+
+    elbv2 = factory("elbv2", frontend["region"])
+    listeners = elbv2.describe_listeners(LoadBalancerArn=frontend["id"]).get("Listeners", [])
+    expanded = []
+    for listener in listeners:
+        notes: list[str] = []
+        rules = elbv2.describe_rules(ListenerArn=listener["ListenerArn"]).get("Rules", [])
+        targets: list[dict[str, Any]] = []
+        seen: set[tuple[str, str, int | None]] = set()
+        rule_summaries = []
+        for rule in sorted(rules, key=lambda item: (item.get("IsDefault", False), int(item.get("Priority") or 0) if str(item.get("Priority", "")).isdigit() else 0)):
+            rule_summaries.append(_summarize_rule(rule))
+            for action in rule.get("Actions") or []:
+                for target in _targets_from_action(elbv2, factory, frontend["region"], action, notes):
+                    key = (target.get("target_group", ""), target.get("id", ""), target.get("port"))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    targets.append(target)
+        expanded.append(
+            {
+                "listener": f"{listener.get('Protocol', '')}:{listener.get('Port', '')}",
+                "rules": rule_summaries,
+                "selected_targets": targets,
+                "notes": notes,
+            }
+        )
+    return {"listeners": expanded}
 
 
 def find_load_balancer_by_name(
