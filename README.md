@@ -161,7 +161,7 @@ aws-ip endpoint 'redis://myredis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379' 
 aws-ip endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com --profile prod --region ap-northeast-1
 ```
 
-结果包括资源类型、账号、区域、名称、引擎、端口、状态和安全组。
+结果包括资源类型、账号、区域、名称、引擎、版本、端口、状态和安全组。
 
 直接用负载均衡器的 DNS 名查询：
 

@@ -92,6 +92,7 @@ def _search_rds(
                     "region": region,
                     "name": instance.get("DBInstanceIdentifier", ""),
                     "engine": instance.get("Engine", ""),
+                    "engine_version": instance.get("EngineVersion", ""),
                     "port": (instance.get("Endpoint") or {}).get("Port"),
                     "endpoint": address,
                     "status": instance.get("DBInstanceStatus", ""),
@@ -118,6 +119,7 @@ def _search_rds(
                     "region": region,
                     "name": cluster.get("DBClusterIdentifier", ""),
                     "engine": cluster.get("Engine", ""),
+                    "engine_version": cluster.get("EngineVersion", ""),
                     "port": cluster.get("Port"),
                     "endpoint": endpoint.host,
                     "status": cluster.get("Status", ""),
@@ -143,6 +145,7 @@ def _search_elasticache(
             if not role:
                 continue
             member_id = next(iter(group.get("MemberClusters") or []), "")
+            member = _member_cluster(client, member_id)
             found.append(
                 {
                     "kind": "elasticache",
@@ -151,12 +154,13 @@ def _search_elasticache(
                     "account_label": account_label,
                     "region": region,
                     "name": group.get("ReplicationGroupId", ""),
-                    "engine": "redis",
+                    "engine": member.get("Engine") or "redis",
+                    "engine_version": member.get("EngineVersion", ""),
                     "port": _replication_port(group, endpoint.host) or endpoint.port,
                     "endpoint": endpoint.host,
                     "status": group.get("Status", ""),
                     "vpc_id": "",
-                    "security_groups": _member_groups(client, factory, region, member_id),
+                    "security_groups": _cache_groups(factory, region, member.get("SecurityGroups")),
                 }
             )
 
@@ -184,6 +188,7 @@ def _search_elasticache(
                     "region": region,
                     "name": cluster.get("CacheClusterId", ""),
                     "engine": cluster.get("Engine", ""),
+                    "engine_version": cluster.get("EngineVersion", ""),
                     "port": port or endpoint.port,
                     "endpoint": endpoint.host,
                     "status": cluster.get("CacheClusterStatus", ""),
@@ -233,16 +238,14 @@ def _rds_groups(factory: ClientFactory, region: str, groups: list[dict[str, Any]
     return _group_labels(factory, region, ids)
 
 
-def _member_groups(client: Any, factory: ClientFactory, region: str, cluster_id: str) -> list[str]:
+def _member_cluster(client: Any, cluster_id: str) -> dict[str, Any]:
     if not cluster_id:
-        return []
+        return {}
     try:
         clusters = client.describe_cache_clusters(CacheClusterId=cluster_id).get("CacheClusters", [])
     except (BotoCoreError, ClientError):
-        return []
-    if not clusters:
-        return []
-    return _cache_groups(factory, region, clusters[0].get("SecurityGroups"))
+        return {}
+    return clusters[0] if clusters else {}
 
 
 def _cache_groups(factory: ClientFactory, region: str, groups: list[dict[str, Any]] | None) -> list[str]:
@@ -286,6 +289,7 @@ def format_endpoint(result: dict[str, Any]) -> str:
                 f"   账号 {item['account_id']}（{item['account_label']}） / 区域 {item['region']}",
                 f"   名称: {item.get('name') or '-'}",
                 f"   引擎: {item.get('engine') or '-'}",
+                f"   版本: {item.get('engine_version') or '-'}",
                 f"   端口: {item.get('port') or '-'}",
                 f"   终端节点: {item.get('endpoint') or '-'}",
                 f"   状态: {item.get('status') or '-'}",

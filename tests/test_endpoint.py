@@ -21,6 +21,7 @@ class FakeRds:
                             {
                                 "DBInstanceIdentifier": "app-mysql",
                                 "Engine": "mysql",
+                                "EngineVersion": "8.0.35",
                                 "DBInstanceStatus": "available",
                                 "Endpoint": {
                                     "Address": "app-mysql.xxxx.ap-northeast-1.rds.amazonaws.com",
@@ -69,7 +70,12 @@ class FakeCache:
     def describe_cache_clusters(self, CacheClusterId=None):
         return {
             "CacheClusters": [
-                {"CacheClusterId": CacheClusterId, "SecurityGroups": [{"SecurityGroupId": "sg-redis"}]}
+                {
+                    "CacheClusterId": CacheClusterId,
+                    "Engine": "redis",
+                    "EngineVersion": "7.1.0",
+                    "SecurityGroups": [{"SecurityGroupId": "sg-redis"}],
+                }
             ]
         }
 
@@ -121,6 +127,7 @@ def test_lookup_rds_and_redis_endpoints():
     )
     assert rds["matches"][0]["name"] == "app-mysql"
     assert rds["matches"][0]["security_groups"] == ["sg-db (db)"]
+    assert rds["matches"][0]["engine_version"] == "8.0.35"
 
     redis = lookup_endpoint(
         "app-redis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379",
@@ -133,3 +140,4 @@ def test_lookup_rds_and_redis_endpoints():
     text = format_endpoint(redis)
     assert "elasticache" in text
     assert "sg-redis (redis)" in text
+    assert "版本: 7.1.0" in text
