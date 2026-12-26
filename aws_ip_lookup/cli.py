@@ -18,6 +18,8 @@ from aws_ip_lookup.models import Inventory
 from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
 from aws_ip_lookup.report import format_inventory_summary, format_lookup
 from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
+from aws_ip_lookup.trace import trace_url
+from aws_ip_lookup.trace_report import format_trace
 
 
 def _split_csv(value: str | None) -> list[str] | None:
@@ -39,7 +41,7 @@ def _add_scan_args(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aws-ip",
-        description="输入一个 IP，查出它当前属于哪个 AWS 账号、哪个区域。",
+        description="输入一个 IP 或 URL，查出它当前对应的 AWS 账号、区域和资源。",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -60,6 +62,11 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--unmatched-hosts", action="store_true", help="只显示当前找不到归属的单个主机地址")
     audit.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(audit)
+
+    trace = sub.add_parser("trace", help="输入 URL，追踪它当前对应的 AWS 资源")
+    trace.add_argument("url", help="完整 URL 或主机名，例如 https://api.example.com/orders")
+    trace.add_argument("--json", action="store_true", help="输出 JSON")
+    _add_scan_args(trace)
 
     sub.add_parser("profiles", help="列出本机可用的 AWS profile")
     return parser
@@ -190,6 +197,23 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_trace(args: argparse.Namespace) -> int:
+    result = trace_url(
+        args.url,
+        _targets_from_args(args),
+        regions=_split_csv(args.regions),
+        workers=args.workers,
+    )
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_trace(result))
+    if result["frontends"] or result["ip_matches"]:
+        return 0
+    return 1
+
+
 def cmd_profiles(_: argparse.Namespace) -> int:
     profiles = list_local_profiles()
     if not profiles:
@@ -210,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_inventory(args)
         if args.command == "audit-sg":
             return cmd_audit(args)
+        if args.command == "trace":
+            return cmd_trace(args)
         if args.command == "profiles":
             return cmd_profiles(args)
     except ValueError as exc:

@@ -1,6 +1,6 @@
 # AWS IP 归属查询
 
-输入一个 IP，查出它**当前**属于你名下哪个 AWS 账号、哪个区域，以及对应的网卡、实例或 NAT 网关。
+输入一个 IP，查出它**当前**属于你名下哪个 AWS 账号、哪个区域，以及对应的网卡、实例或 NAT 网关。也可以输入一个 URL，顺着 DNS 追到负载均衡、CloudFront、API Gateway，以及后面的机器。
 
 适合核对安全组里那些来路不明的地址：先确认它是否属于自己账号里的某台机器、某个 NAT 或负载均衡。
 
@@ -46,6 +46,16 @@ aws-ip lookup 203.0.113.10 \
 - `ec2:DescribeAddresses`
 - `ec2:DescribeInstances`
 - `ec2:DescribeSecurityGroups`（仅 `audit-sg` 需要）
+- `elasticloadbalancing:DescribeLoadBalancers`
+- `elasticloadbalancing:DescribeListeners`
+- `elasticloadbalancing:DescribeRules`
+- `elasticloadbalancing:DescribeTargetGroups`
+- `elasticloadbalancing:DescribeTargetHealth`
+- `cloudfront:ListDistributions`（仅 `trace` 需要）
+- `globalaccelerator:ListAccelerators`
+- `globalaccelerator:ListListeners`
+- `globalaccelerator:ListEndpointGroups`
+- `apigateway:GET`（仅 `trace` 需要）
 
 ## 安装
 
@@ -97,6 +107,14 @@ aws-ip lookup --file sg-ips.txt --inventory inventory.json
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json --unmatched-hosts
 ```
+
+追踪一个 URL：
+
+```bash
+aws-ip trace https://api.example.com/orders --profiles prod,staging,shared,dev
+```
+
+它会解析主机名和路径，跟随 DNS，再查找你账号里的负载均衡、CloudFront、API Gateway 或 Global Accelerator。如果落到 Application Load Balancer，还会按主机名和路径匹配转发规则，列出目标组和后端实例。
 
 没有真实账号时，可以用样例清单看输出格式：
 
