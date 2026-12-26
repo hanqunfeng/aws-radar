@@ -52,7 +52,7 @@ def _add_scan_args(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="aws-ip",
+        prog="aws-radar",
         description="输入一个 IP 或 URL，查出它当前对应的 AWS 账号、区域和资源。",
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -139,7 +139,7 @@ def _read_queries(args: argparse.Namespace) -> list[str]:
     if not values and not sys.stdin.isatty():
         values.extend(line.strip() for line in sys.stdin if line.strip())
     if not values:
-        raise SystemExit("请提供至少一个 IP，例如: aws-ip lookup 203.0.113.10")
+        raise SystemExit("请提供至少一个 IP，例如: aws-radar lookup 203.0.113.10")
     return values
 
 

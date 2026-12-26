@@ -24,7 +24,7 @@ def test_parse_elb_dns_input_accepts_hostname_and_rejects_custom_domain():
     assert parse_elb_dns_input("my-alb-123.elb.ap-northeast-1.amazonaws.com") == "my-alb-123.elb.ap-northeast-1.amazonaws.com"
     assert looks_like_elb_dns("my-alb-123.elb.ap-northeast-1.amazonaws.com")
     assert region_hints(["my-alb-123.elb.ap-northeast-1.amazonaws.com"]) == ["ap-northeast-1"]
-    with pytest.raises(ValueError, match="自定义域名请用 aws-ip trace"):
+    with pytest.raises(ValueError, match="自定义域名请用 aws-radar trace"):
         parse_elb_dns_input("api.example.com")
 
 

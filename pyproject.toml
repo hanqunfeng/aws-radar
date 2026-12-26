@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aws-ip-lookup"
 version = "1.0.0"
-description = "Look up which AWS account and region currently owns an IP address"
+description = "Locate AWS resources by IP, URL, DNS name, instance, security group, or database endpoint"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["boto3>=1.34", "dnspython>=2.6"]
@@ -14,6 +14,7 @@ dependencies = ["boto3>=1.34", "dnspython>=2.6"]
 dev = ["pytest>=8"]
 
 [project.scripts]
+aws-radar = "aws_ip_lookup.cli:main"
 aws-ip = "aws_ip_lookup.cli:main"
 
 [tool.setuptools.packages.find]

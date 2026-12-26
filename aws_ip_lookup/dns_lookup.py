@@ -32,7 +32,7 @@ def parse_elb_dns_input(value: str) -> str:
     if not looks_like_elb_dns(host):
         raise ValueError(
             "请提供负载均衡器的 DNS 名，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com。"
-            "自定义域名请用 aws-ip trace。"
+            "自定义域名请用 aws-radar trace。"
         )
     return host
 
