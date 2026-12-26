@@ -424,7 +424,7 @@ aws-radar lookup 203.0.113.10 \
 - `ec2:DescribeNetworkInterfaces`
 - `ec2:DescribeAddresses`
 - `ec2:DescribeInstances`
-- `ec2:DescribeSecurityGroups`，`audit-sg`、`who-allows`、`stale`、`sg-users`、`lookup` 显示安全组时需要
+- `ec2:DescribeSecurityGroups`，`audit-sg`、`who-allows`、`stale`、`sg-users` 需要
 - `elasticloadbalancing:DescribeLoadBalancers`
 - `elasticloadbalancing:DescribeListeners`
 - `elasticloadbalancing:DescribeRules`
