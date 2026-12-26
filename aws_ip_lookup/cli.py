@@ -24,8 +24,10 @@ from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
 from aws_ip_lookup.scoped import (
     find_security_group_users,
     format_instance,
+    format_load_balancer,
     format_security_group_users,
     lookup_instance,
+    lookup_load_balancer,
 )
 from aws_ip_lookup.trace import trace_url
 from aws_ip_lookup.trace_report import format_trace
@@ -103,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
     sg_users.add_argument("--profile", required=True, help="安全组所在账号的 AWS profile")
     sg_users.add_argument("--region", required=True, help="安全组所在区域，例如 ap-northeast-1")
     sg_users.add_argument("--json", action="store_true", help="输出 JSON")
+
+    lb = sub.add_parser("lb", help="按账号 profile、区域和 DNS 查询负载均衡器基本信息")
+    lb.add_argument("dns_name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
+    lb.add_argument("--profile", required=True, help="负载均衡器所在账号的 AWS profile")
+    lb.add_argument("--region", required=True, help="负载均衡器所在区域，例如 ap-northeast-1")
+    lb.add_argument("--json", action="store_true", help="输出 JSON")
 
     sub.add_parser("profiles", help="列出本机可用的 AWS profile")
     return parser
@@ -308,6 +316,16 @@ def cmd_instance(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_lb(args: argparse.Namespace) -> int:
+    result = lookup_load_balancer(args.dns_name, args.profile, args.region)
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_load_balancer(result))
+    return 0
+
+
 def cmd_sg_users(args: argparse.Namespace) -> int:
     result = find_security_group_users(args.group_name, args.profile, args.region)
     if args.json:
@@ -350,6 +368,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_instance(args)
         if args.command == "sg-users":
             return cmd_sg_users(args)
+        if args.command == "lb":
+            return cmd_lb(args)
         if args.command == "profiles":
             return cmd_profiles(args)
     except ValueError as exc:

@@ -1,4 +1,11 @@
-from aws_ip_lookup.scoped import find_security_group_users, format_instance, format_security_group_users, lookup_instance
+from aws_ip_lookup.scoped import (
+    find_security_group_users,
+    format_instance,
+    format_load_balancer,
+    format_security_group_users,
+    lookup_instance,
+    lookup_load_balancer,
+)
 
 
 class FakePaginator:
@@ -32,12 +39,16 @@ class FakeEc2:
         return {"Addresses": [{"PublicIp": "203.0.113.10", "AllocationId": "eipalloc-1"}]}
 
     def describe_security_groups(self, Filters=None, GroupIds=None):
-        return {
-            "SecurityGroups": [
-                {"GroupId": "sg-web", "GroupName": "web", "VpcId": "vpc-1"},
-                {"GroupId": "sg-web-b", "GroupName": "web", "VpcId": "vpc-2"},
-            ]
-        }
+        groups = [
+            {"GroupId": "sg-web", "GroupName": "web", "VpcId": "vpc-1"},
+            {"GroupId": "sg-web-b", "GroupName": "web", "VpcId": "vpc-2"},
+        ]
+        if GroupIds:
+            groups = [item for item in groups if item["GroupId"] in GroupIds]
+        return {"SecurityGroups": groups}
+
+    def describe_listeners(self, LoadBalancerArn=None):
+        return {"Listeners": [{"Protocol": "HTTPS", "Port": 443}]}
 
     def get_paginator(self, operation):
         if operation == "describe_instances":
@@ -49,8 +60,13 @@ class FakeEc2:
                         "LoadBalancers": [
                             {
                                 "LoadBalancerName": "web-alb",
+                                "LoadBalancerArn": "arn:aws:elasticloadbalancing:alb/web-alb",
                                 "Type": "application",
                                 "DNSName": "web-alb.elb.ap-northeast-1.amazonaws.com",
+                                "Scheme": "internet-facing",
+                                "State": {"Code": "active"},
+                                "VpcId": "vpc-1",
+                                "AvailabilityZones": [{"ZoneName": "ap-northeast-1a"}],
                                 "SecurityGroups": ["sg-web"],
                             }
                         ]
@@ -104,3 +120,18 @@ def test_security_group_users_split_duplicate_names():
     text = format_security_group_users(result)
     assert "同名安全组" in text
     assert "web-alb" in text
+
+
+def test_lookup_load_balancer_by_profile_region_and_dns():
+    result = lookup_load_balancer(
+        "web-alb.elb.ap-northeast-1.amazonaws.com",
+        "prod",
+        "ap-northeast-1",
+        client_factory_builder=builder,
+    )
+    assert result["name"] == "web-alb"
+    assert result["security_groups"] == ["sg-web (web)"]
+    assert result["listeners"] == ["HTTPS:443"]
+    text = format_load_balancer(result)
+    assert "internet-facing" in text
+    assert "sg-web (web)" in text

@@ -141,6 +141,14 @@ aws-ip sg-users web --profile prod --region ap-northeast-1
 
 如果同一区域的不同 VPC 里有同名安全组，结果会按安全组 ID 和 VPC 分开列出。
 
+已经知道账号、区域和负载均衡 DNS，要看这个负载均衡器的基本信息：
+
+```bash
+aws-ip lb web-alb.elb.ap-northeast-1.amazonaws.com --profile prod --region ap-northeast-1
+```
+
+结果包括名称、类型、状态、方案、VPC、可用区、安全组和监听器。
+
 直接用负载均衡器的 DNS 名查询：
 
 ```bash
