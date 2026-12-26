@@ -21,6 +21,7 @@ from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
 from aws_ip_lookup.stale import format_stale, stale_host_rules
 from aws_ip_lookup.who_allows import format_who_allows, who_allows
 from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
+from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
 from aws_ip_lookup.scoped import (
     find_security_group_users,
     format_instance,
@@ -111,6 +112,13 @@ def build_parser() -> argparse.ArgumentParser:
     lb.add_argument("--profile", required=True, help="负载均衡器所在账号的 AWS profile")
     lb.add_argument("--region", required=True, help="负载均衡器所在区域，例如 ap-northeast-1")
     lb.add_argument("--json", action="store_true", help="输出 JSON")
+
+    endpoint = sub.add_parser("endpoint", help="查询 RDS、Aurora 或 ElastiCache 终端节点")
+    endpoint.add_argument("endpoint", help="主机名、host:port，或 redis://、jdbc: 连接串")
+    endpoint.add_argument("--profile", help="只查这一个账号 profile")
+    endpoint.add_argument("--region", help="只查这一个区域")
+    endpoint.add_argument("--json", action="store_true", help="输出 JSON")
+    _add_scan_args(endpoint)
 
     sub.add_parser("profiles", help="列出本机可用的 AWS profile")
     return parser
@@ -336,6 +344,22 @@ def cmd_sg_users(args: argparse.Namespace) -> int:
     return 0 if result["groups"] else 1
 
 
+def cmd_endpoint(args: argparse.Namespace) -> int:
+    profiles = [args.profile] if args.profile else _split_csv(args.profiles)
+    regions = [args.region] if args.region else _split_csv(args.regions)
+    result = lookup_endpoint(
+        args.endpoint,
+        build_targets(profiles, args.role_name, _split_csv(args.accounts), args.source_profile),
+        regions=regions,
+    )
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_endpoint(result))
+    return 0 if result["matches"] else 1
+
+
 def cmd_profiles(_: argparse.Namespace) -> int:
     profiles = list_local_profiles()
     if not profiles:
@@ -370,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_sg_users(args)
         if args.command == "lb":
             return cmd_lb(args)
+        if args.command == "endpoint":
+            return cmd_endpoint(args)
         if args.command == "profiles":
             return cmd_profiles(args)
     except ValueError as exc:

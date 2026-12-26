@@ -1,0 +1,135 @@
+from aws_ip_lookup.endpoint_input import parse_endpoint
+from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
+from aws_ip_lookup.aws_scan import AccountTarget
+
+
+class FakePaginator:
+    def __init__(self, pages):
+        self.pages = pages
+
+    def paginate(self, **kwargs):
+        return self.pages
+
+
+class FakeRds:
+    def get_paginator(self, operation):
+        if operation == "describe_db_instances":
+            return FakePaginator(
+                [
+                    {
+                        "DBInstances": [
+                            {
+                                "DBInstanceIdentifier": "app-mysql",
+                                "Engine": "mysql",
+                                "DBInstanceStatus": "available",
+                                "Endpoint": {
+                                    "Address": "app-mysql.xxxx.ap-northeast-1.rds.amazonaws.com",
+                                    "Port": 3306,
+                                },
+                                "DBSubnetGroup": {"VpcId": "vpc-1"},
+                                "VpcSecurityGroups": [{"VpcSecurityGroupId": "sg-db"}],
+                            }
+                        ]
+                    }
+                ]
+            )
+        if operation == "describe_db_clusters":
+            return FakePaginator([{"DBClusters": []}])
+        raise AssertionError(operation)
+
+
+class FakeCache:
+    def get_paginator(self, operation):
+        if operation == "describe_replication_groups":
+            return FakePaginator(
+                [
+                    {
+                        "ReplicationGroups": [
+                            {
+                                "ReplicationGroupId": "app-redis",
+                                "Status": "available",
+                                "MemberClusters": ["app-redis-001"],
+                                "NodeGroups": [
+                                    {
+                                        "PrimaryEndpoint": {
+                                            "Address": "app-redis.xxxxxx.ng.0001.apne1.cache.amazonaws.com",
+                                            "Port": 6379,
+                                        }
+                                    }
+                                ],
+                            }
+                        ]
+                    }
+                ]
+            )
+        if operation == "describe_cache_clusters":
+            return FakePaginator([{"CacheClusters": []}])
+        raise AssertionError(operation)
+
+    def describe_cache_clusters(self, CacheClusterId=None):
+        return {
+            "CacheClusters": [
+                {"CacheClusterId": CacheClusterId, "SecurityGroups": [{"SecurityGroupId": "sg-redis"}]}
+            ]
+        }
+
+
+class FakeEc2:
+    def describe_security_groups(self, GroupIds=None):
+        names = {"sg-db": "db", "sg-redis": "redis"}
+        return {
+            "SecurityGroups": [
+                {"GroupId": group_id, "GroupName": names.get(group_id, "")} for group_id in GroupIds or []
+            ]
+        }
+
+
+class FakeSts:
+    def get_caller_identity(self):
+        return {"Account": "111122223333"}
+
+
+def factory(service, region):
+    return {
+        "sts": FakeSts(),
+        "rds": FakeRds(),
+        "elasticache": FakeCache(),
+        "ec2": FakeEc2(),
+    }[service]
+
+
+def builder(_target):
+    return factory
+
+
+def test_parse_endpoint_variants():
+    assert parse_endpoint("app-mysql.xxxx.ap-northeast-1.rds.amazonaws.com:3306").port == 3306
+    redis = parse_endpoint("redis://app-redis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379")
+    assert redis.host == "app-redis.xxxxxx.ng.0001.apne1.cache.amazonaws.com"
+    jdbc = parse_endpoint("jdbc:mysql://app-mysql.xxxx.ap-northeast-1.rds.amazonaws.com:3306/app")
+    assert jdbc.host.endswith(".rds.amazonaws.com")
+    assert jdbc.region_hint == "ap-northeast-1"
+
+
+def test_lookup_rds_and_redis_endpoints():
+    targets = [AccountTarget(label="prod", profile="prod")]
+    rds = lookup_endpoint(
+        "jdbc:mysql://app-mysql.xxxx.ap-northeast-1.rds.amazonaws.com:3306/app",
+        targets,
+        regions=["ap-northeast-1"],
+        client_factory_builder=builder,
+    )
+    assert rds["matches"][0]["name"] == "app-mysql"
+    assert rds["matches"][0]["security_groups"] == ["sg-db (db)"]
+
+    redis = lookup_endpoint(
+        "app-redis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379",
+        targets,
+        regions=["ap-northeast-1"],
+        client_factory_builder=builder,
+    )
+    assert redis["matches"][0]["name"] == "app-redis"
+    assert redis["matches"][0]["role"] == "primary"
+    text = format_endpoint(redis)
+    assert "elasticache" in text
+    assert "sg-redis (redis)" in text

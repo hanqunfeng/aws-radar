@@ -56,6 +56,10 @@ aws-ip lookup 203.0.113.10 \
 - `globalaccelerator:ListListeners`
 - `globalaccelerator:ListEndpointGroups`
 - `apigateway:GET`（仅 `trace` 需要）
+- `rds:DescribeDBInstances`（仅 `endpoint` 需要）
+- `rds:DescribeDBClusters`（仅 `endpoint` 需要）
+- `elasticache:DescribeReplicationGroups`（仅 `endpoint` 需要）
+- `elasticache:DescribeCacheClusters`（仅 `endpoint` 需要）
 
 ## 安装
 
@@ -148,6 +152,16 @@ aws-ip lb web-alb.elb.ap-northeast-1.amazonaws.com --profile prod --region ap-no
 ```
 
 结果包括名称、类型、状态、方案、VPC、可用区、安全组和监听器。
+
+查询 RDS、Aurora 或 ElastiCache 终端节点：
+
+```bash
+aws-ip endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com:3306 --profiles prod,staging,shared,dev
+aws-ip endpoint 'redis://myredis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379' --profiles prod,staging,shared,dev
+aws-ip endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com --profile prod --region ap-northeast-1
+```
+
+结果包括资源类型、账号、区域、名称、引擎、端口、状态和安全组。
 
 直接用负载均衡器的 DNS 名查询：
 
