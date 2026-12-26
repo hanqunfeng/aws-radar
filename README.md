@@ -313,6 +313,7 @@ aws-radar audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 ```bash
 aws-radar stale --profiles prod,staging,shared,dev
 aws-radar stale --profiles prod,staging,shared,dev --inventory inventory.json
+aws-radar stale --profiles prod,staging,shared,dev --allowlist allowlist.txt
 ```
 
 | 参数 | 必需 | 含义 |
@@ -320,10 +321,22 @@ aws-radar stale --profiles prod,staging,shared,dev --inventory inventory.json
 | `--profiles` | 否 | 要扫描哪些账号。不写就扫描本机全部 profile |
 | `--regions` | 否 | 要扫描哪些区域。不写就扫描各账号已开通区域 |
 | `--inventory inventory.json` | 否 | 用已有清单判断这个 IP 现在还在不在。不写就先现场导出清单 |
+| `--allowlist allowlist.txt` | 否 | 白名单文件。名单里的 IP 或网段即使不在你的 AWS 账号里，也不会被当成失效地址。`--whitelist` 是同一个参数的另一个名字 |
 | `--json` | 否 | 输出 JSON |
 | `--workers` | 否 | 生成清单时的并发数，默认 12 |
 
-它只检查单个主机地址，不检查 `10.0.0.0/8` 这种网段。办公室或合作方的单个 IP 如果写在安全组里，也会被列出来，因为它们本来就不属于你的 AWS 资源。
+它只检查单个主机地址，不检查 `10.0.0.0/8` 这种网段。公司出口 IP、合作方地址如果仍在使用，请写进白名单。
+
+白名单每行写一个 IP 或网段，空行和以 `#` 开头的行会被忽略：
+
+```text
+# 公司出口
+203.0.113.50
+# 合作方网段
+198.51.100.0/24
+```
+
+如果白名单里写了 `198.51.100.0/24`，那么安全组里的 `198.51.100.8/32` 也不会被当成失效地址。
 
 结果大致是：
 

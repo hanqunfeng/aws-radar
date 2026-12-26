@@ -18,7 +18,7 @@ from aws_ip_lookup.models import Inventory
 from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
 from aws_ip_lookup.report import format_inventory_summary, format_lookup
 from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
-from aws_ip_lookup.stale import format_stale, stale_host_rules
+from aws_ip_lookup.stale import format_stale, load_allowlist, stale_host_rules
 from aws_ip_lookup.who_allows import format_who_allows, who_allows
 from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
 from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
@@ -92,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     stale = sub.add_parser("stale", help="找出安全组里已经找不到对应资源的单个 IP")
     stale.add_argument("--inventory", help="已有清单；省略则先现场生成")
+    stale.add_argument("--allowlist", "--whitelist", dest="allowlist", help="白名单文件。名单里的 IP 或网段不会被当成失效地址")
     stale.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(stale)
 
@@ -305,7 +306,11 @@ def cmd_stale(args: argparse.Namespace) -> int:
         inventory = _load_inventory(args.inventory)
     else:
         inventory = build_inventory(targets, regions=regions, workers=args.workers)
-    findings = stale_host_rules(audit_security_groups(inventory, targets, regions=regions))
+    allowlist = load_allowlist(args.allowlist) if args.allowlist else []
+    findings = stale_host_rules(
+        audit_security_groups(inventory, targets, regions=regions),
+        allowlist=allowlist,
+    )
     if args.json:
         json.dump([item.to_dict() for item in findings], sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")

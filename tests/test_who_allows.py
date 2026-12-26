@@ -74,3 +74,8 @@ def test_stale_host_rules_keep_only_unmatched_single_ips():
     )
     result = stale_host_rules([matched, stale, office])
     assert [item.cidr for item in result] == ["198.51.100.8/32"]
+
+    from aws_ip_lookup.iputil import parse_query
+
+    allowed = stale_host_rules([stale], allowlist=[parse_query("198.51.100.0/24").network])
+    assert allowed == []
