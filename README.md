@@ -45,7 +45,7 @@ aws-ip lookup 203.0.113.10 \
 - `ec2:DescribeNetworkInterfaces`
 - `ec2:DescribeAddresses`
 - `ec2:DescribeInstances`
-- `ec2:DescribeSecurityGroups`（`audit-sg`、`who-allows`、`stale` 需要）
+- `ec2:DescribeSecurityGroups`（`audit-sg`、`who-allows`、`stale`、`sg-users` 需要）
 - `elasticloadbalancing:DescribeLoadBalancers`
 - `elasticloadbalancing:DescribeListeners`
 - `elasticloadbalancing:DescribeRules`
@@ -126,6 +126,20 @@ aws-ip who-allows my-alb-123.elb.ap-northeast-1.amazonaws.com --profiles prod,st
 aws-ip stale --profiles prod,staging,shared,dev
 aws-ip stale --inventory inventory.json --profiles prod,staging,shared,dev
 ```
+
+已经知道实例 ID、账号 profile 和区域时：
+
+```bash
+aws-ip instance i-0webprod001 --profile prod --region ap-northeast-1
+```
+
+已经知道账号、区域和安全组名称，要看这个区域里哪些 EC2 和负载均衡器在用它：
+
+```bash
+aws-ip sg-users web --profile prod --region ap-northeast-1
+```
+
+如果同一区域的不同 VPC 里有同名安全组，结果会按安全组 ID 和 VPC 分开列出。
 
 直接用负载均衡器的 DNS 名查询：
 

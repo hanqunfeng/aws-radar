@@ -21,6 +21,12 @@ from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
 from aws_ip_lookup.stale import format_stale, stale_host_rules
 from aws_ip_lookup.who_allows import format_who_allows, who_allows
 from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
+from aws_ip_lookup.scoped import (
+    find_security_group_users,
+    format_instance,
+    format_security_group_users,
+    lookup_instance,
+)
 from aws_ip_lookup.trace import trace_url
 from aws_ip_lookup.trace_report import format_trace
 
@@ -85,6 +91,18 @@ def build_parser() -> argparse.ArgumentParser:
     stale.add_argument("--inventory", help="已有清单；省略则先现场生成")
     stale.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(stale)
+
+    instance = sub.add_parser("instance", help="按实例 ID、账号 profile 和区域查询 EC2")
+    instance.add_argument("instance_id", help="实例 ID，例如 i-0webprod001")
+    instance.add_argument("--profile", required=True, help="这台实例所在账号的 AWS profile")
+    instance.add_argument("--region", required=True, help="这台实例所在区域，例如 ap-northeast-1")
+    instance.add_argument("--json", action="store_true", help="输出 JSON")
+
+    sg_users = sub.add_parser("sg-users", help="查询某个区域里哪些 EC2 和负载均衡器使用了指定安全组")
+    sg_users.add_argument("group_name", help="安全组名称")
+    sg_users.add_argument("--profile", required=True, help="安全组所在账号的 AWS profile")
+    sg_users.add_argument("--region", required=True, help="安全组所在区域，例如 ap-northeast-1")
+    sg_users.add_argument("--json", action="store_true", help="输出 JSON")
 
     sub.add_parser("profiles", help="列出本机可用的 AWS profile")
     return parser
@@ -280,6 +298,26 @@ def cmd_stale(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_instance(args: argparse.Namespace) -> int:
+    result = lookup_instance(args.instance_id, args.profile, args.region)
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_instance(result))
+    return 0
+
+
+def cmd_sg_users(args: argparse.Namespace) -> int:
+    result = find_security_group_users(args.group_name, args.profile, args.region)
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_security_group_users(result))
+    return 0 if result["groups"] else 1
+
+
 def cmd_profiles(_: argparse.Namespace) -> int:
     profiles = list_local_profiles()
     if not profiles:
@@ -308,6 +346,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_who_allows(args)
         if args.command == "stale":
             return cmd_stale(args)
+        if args.command == "instance":
+            return cmd_instance(args)
+        if args.command == "sg-users":
+            return cmd_sg_users(args)
         if args.command == "profiles":
             return cmd_profiles(args)
     except ValueError as exc:
