@@ -64,6 +64,7 @@ class FakeEc2:
                     }
                 ],
                 "Ipv6Addresses": [],
+                "Groups": [{"GroupId": "sg-web", "GroupName": "web"}],
             }
         ]
         self.addresses = [
@@ -133,6 +134,7 @@ def test_collect_region_inventory_maps_public_and_private_ips():
     assert by_ip["203.0.113.10"].region == "ap-northeast-1"
     assert by_ip["203.0.113.10"].name == "web-prod-1"
     assert by_ip["10.20.1.15"].scope == "private"
+    assert by_ip["203.0.113.10"].security_groups == ("sg-web (web)",)
 
 
 def test_lookup_region_finds_public_ip():

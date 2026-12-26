@@ -81,6 +81,13 @@ def test_cli_lookup_from_inventory(capsys):
     assert "nat_gateway" in captured.out
 
 
+def test_cli_lookup_shows_security_groups(capsys):
+    code = main(["lookup", "203.0.113.10", "--inventory", str(SAMPLE), "--no-ranges"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "sg-0webprod (web)" in captured.out
+
+
 def test_cli_lookup_missing_ip(capsys):
     code = main(["lookup", "192.0.2.8", "--inventory", str(SAMPLE), "--no-ranges"])
     captured = capsys.readouterr()

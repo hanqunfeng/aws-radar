@@ -176,6 +176,11 @@ def _records_from_eni(
     vpc_id = eni.get("VpcId", "")
     resource_id = eni.get("NetworkInterfaceId", "")
     primary_private = eni.get("PrivateIpAddress", "")
+    security_groups = tuple(
+        f"{group.get('GroupId', '')} ({group.get('GroupName', '')})".strip()
+        for group in eni.get("Groups") or []
+        if group.get("GroupId")
+    )
 
     def add(ip: str, scope: str, private_ip: str = "") -> None:
         if not ip:
@@ -196,6 +201,7 @@ def _records_from_eni(
                 interface_type=interface_type,
                 description=description,
                 vpc_id=vpc_id,
+                security_groups=security_groups,
             )
         )
 

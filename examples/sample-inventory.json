@@ -21,7 +21,8 @@
       "interface_type": "interface",
       "description": "",
       "vpc_id": "vpc-0prodTokyo",
-      "associated": true
+      "associated": true,
+      "security_groups": ["sg-0webprod (web)"]
     },
     {
       "ip": "10.20.1.15",

@@ -45,7 +45,7 @@ aws-ip lookup 203.0.113.10 \
 - `ec2:DescribeNetworkInterfaces`
 - `ec2:DescribeAddresses`
 - `ec2:DescribeInstances`
-- `ec2:DescribeSecurityGroups`（仅 `audit-sg` 需要）
+- `ec2:DescribeSecurityGroups`（`audit-sg`、`who-allows`、`stale` 需要）
 - `elasticloadbalancing:DescribeLoadBalancers`
 - `elasticloadbalancing:DescribeListeners`
 - `elasticloadbalancing:DescribeRules`
@@ -106,6 +106,25 @@ aws-ip lookup --file sg-ips.txt --inventory inventory.json
 ```bash
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 aws-ip audit-sg --profiles prod,staging,shared,dev --inventory inventory.json --unmatched-hosts
+```
+
+按 IP 查到资源后，结果里会列出这台资源当前挂着的安全组。
+
+反查哪些安全组规则引用了某个资源：
+
+```bash
+aws-ip who-allows 203.0.113.10 --profiles prod,staging,shared,dev
+aws-ip who-allows i-0webprod001 --profiles prod,staging,shared,dev
+aws-ip who-allows my-alb-123.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
+```
+
+它会找出规则里的网段包含这个资源地址，或者规则直接引用了这个资源所挂安全组的情况。
+
+找出安全组里已经失效的单个 IP：
+
+```bash
+aws-ip stale --profiles prod,staging,shared,dev
+aws-ip stale --inventory inventory.json --profiles prod,staging,shared,dev
 ```
 
 直接用负载均衡器的 DNS 名查询：

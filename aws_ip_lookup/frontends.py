@@ -256,6 +256,7 @@ def _find_regional_frontends(
                             "dns_name": dns_name,
                             "scheme": balancer.get("Scheme", ""),
                             "vpc_id": balancer.get("VpcId", ""),
+                            "security_groups": list(balancer.get("SecurityGroups") or []),
                         }
                     )
 

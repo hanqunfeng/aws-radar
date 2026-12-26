@@ -18,6 +18,8 @@ from aws_ip_lookup.models import Inventory
 from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
 from aws_ip_lookup.report import format_inventory_summary, format_lookup
 from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
+from aws_ip_lookup.stale import format_stale, stale_host_rules
+from aws_ip_lookup.who_allows import format_who_allows, who_allows
 from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
 from aws_ip_lookup.trace import trace_url
 from aws_ip_lookup.trace_report import format_trace
@@ -73,6 +75,16 @@ def build_parser() -> argparse.ArgumentParser:
     dns.add_argument("name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
     dns.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(dns)
+
+    allows = sub.add_parser("who-allows", help="反查哪些安全组规则引用了这个 IP、实例或负载均衡")
+    allows.add_argument("subject", help="IP、实例 ID 或负载均衡 DNS")
+    allows.add_argument("--json", action="store_true", help="输出 JSON")
+    _add_scan_args(allows)
+
+    stale = sub.add_parser("stale", help="找出安全组里已经找不到对应资源的单个 IP")
+    stale.add_argument("--inventory", help="已有清单；省略则先现场生成")
+    stale.add_argument("--json", action="store_true", help="输出 JSON")
+    _add_scan_args(stale)
 
     sub.add_parser("profiles", help="列出本机可用的 AWS profile")
     return parser
@@ -237,6 +249,37 @@ def cmd_dns(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_who_allows(args: argparse.Namespace) -> int:
+    result = who_allows(
+        args.subject,
+        _targets_from_args(args),
+        regions=_split_csv(args.regions),
+        workers=args.workers,
+    )
+    if args.json:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_who_allows(result))
+    return 0 if result["rules"] or result["resources"] else 1
+
+
+def cmd_stale(args: argparse.Namespace) -> int:
+    targets = _targets_from_args(args)
+    regions = _split_csv(args.regions)
+    if args.inventory:
+        inventory = _load_inventory(args.inventory)
+    else:
+        inventory = build_inventory(targets, regions=regions, workers=args.workers)
+    findings = stale_host_rules(audit_security_groups(inventory, targets, regions=regions))
+    if args.json:
+        json.dump([item.to_dict() for item in findings], sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(format_stale(findings))
+    return 0
+
+
 def cmd_profiles(_: argparse.Namespace) -> int:
     profiles = list_local_profiles()
     if not profiles:
@@ -261,6 +304,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_trace(args)
         if args.command == "dns":
             return cmd_dns(args)
+        if args.command == "who-allows":
+            return cmd_who_allows(args)
+        if args.command == "stale":
+            return cmd_stale(args)
         if args.command == "profiles":
             return cmd_profiles(args)
     except ValueError as exc:

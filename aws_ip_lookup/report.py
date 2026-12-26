@@ -77,6 +77,8 @@ def _format_record(index: int, record: IpRecord) -> list[str]:
         lines.append(f"   说明: {record.description}")
     if record.vpc_id:
         lines.append(f"   VPC: {record.vpc_id}")
+    if record.security_groups:
+        lines.append("   安全组: " + ", ".join(record.security_groups))
     if record.resource_type == "eip" and not record.associated:
         lines.append("   状态: 已分配但尚未关联到资源")
     if record.scope == "private":

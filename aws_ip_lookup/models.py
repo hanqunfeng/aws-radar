@@ -21,13 +21,18 @@ class IpRecord:
     description: str = ""
     vpc_id: str = ""
     associated: bool = True
+    security_groups: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        data["security_groups"] = list(self.security_groups)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "IpRecord":
         known = {key: data[key] for key in cls.__dataclass_fields__ if key in data}
+        groups = known.get("security_groups", ())
+        known["security_groups"] = tuple(groups or ())
         return cls(**known)
 
 
