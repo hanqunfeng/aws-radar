@@ -1,9 +1,16 @@
 import ipaddress
 
+from pathlib import Path
+
+from aws_ip_lookup.cli import main
 from aws_ip_lookup.models import IpRecord
 from aws_ip_lookup.sg_audit import SecurityGroupFinding
+from aws_ip_lookup.snapshot import load_snapshot
+from aws_ip_lookup.snapshot_query import who_allows_from_snapshot
 from aws_ip_lookup.stale import stale_host_rules
 from aws_ip_lookup.who_allows import _match_reasons, classify_subject
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
 
 
 def test_classify_subject():
@@ -79,3 +86,20 @@ def test_stale_host_rules_keep_only_unmatched_single_ips():
 
     allowed = stale_host_rules([stale], allowlist=[parse_query("198.51.100.0/24").network])
     assert allowed == []
+
+
+def test_who_allows_from_snapshot_finds_referenced_group_rule():
+    result = who_allows_from_snapshot("i-0webprod001", load_snapshot(str(FIXTURE)))
+    assert any(rule["group_id"] == "sg-0webprod" and "引用安全组 sg-0webprod" in rule["reasons"] for rule in result["rules"])
+
+
+def test_cli_who_allows_inventory_json_keeps_live_fields(capsys):
+    code = main(["who-allows", "203.0.113.10", "--inventory", str(FIXTURE), "--json"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert '"subject": "203.0.113.10"' in captured.out
+    assert '"kind": "ip"' in captured.out
+    assert '"rules"' in captured.out
+    assert '"security_groups"' in captured.out
+    assert '"resources"' in captured.out
+    assert '"issues"' in captured.out

@@ -255,7 +255,13 @@ def _find_regional_frontends(
                             "name": balancer.get("LoadBalancerName", ""),
                             "dns_name": dns_name,
                             "scheme": balancer.get("Scheme", ""),
+                            "state": (balancer.get("State") or {}).get("Code", ""),
                             "vpc_id": balancer.get("VpcId", ""),
+                            "availability_zones": [
+                                item.get("ZoneName", "")
+                                for item in balancer.get("AvailabilityZones") or []
+                                if item.get("ZoneName")
+                            ],
                             "security_groups": _group_labels(
                                 factory, region, list(balancer.get("SecurityGroups") or [])
                             ),
@@ -283,7 +289,9 @@ def _find_regional_frontends(
                         "name": balancer.get("LoadBalancerName", ""),
                         "dns_name": dns_name,
                         "scheme": balancer.get("Scheme", ""),
+                        "state": "",
                         "vpc_id": balancer.get("VPCId", ""),
+                        "availability_zones": list(balancer.get("AvailabilityZones") or []),
                         "instances": [item.get("InstanceId", "") for item in balancer.get("Instances") or []],
                         "security_groups": _group_labels(
                             factory, region, list(balancer.get("SecurityGroups") or [])
@@ -361,7 +369,7 @@ def expand_load_balancer(
     if frontend["kind"] == "classic":
         return {
             "listener": f"classic:{port}",
-            "selected_targets": [
+            "targets": [
                 _describe_target(factory, frontend["region"], "", "instance", item, None, "")
                 for item in frontend.get("instances") or []
             ],
@@ -377,7 +385,7 @@ def expand_load_balancer(
     else:
         note = ""
     if listener is None:
-        return {"listener": "", "selected_targets": [], "notes": ["这个负载均衡器没有监听器"]}
+        return {"listener": "", "targets": [], "notes": ["这个负载均衡器没有监听器"]}
 
     notes = [note] if note else []
     rules = elbv2.describe_rules(ListenerArn=listener["ListenerArn"]).get("Rules", [])
@@ -389,37 +397,141 @@ def expand_load_balancer(
         notes.append("网络负载均衡器按监听端口转发，不根据 URL 路径分流")
 
     selected_rules = [choice["selected"]] if choice["selected"] else choice["possible"]
-    targets: list[dict[str, Any]] = []
     rule_summaries: list[dict[str, Any]] = []
     for rule in selected_rules:
         if not rule:
             continue
         summary = _summarize_rule(rule)
+        summary["targets"] = _targets_for_rule(elbv2, factory, frontend["region"], rule, notes)
         rule_summaries.append(summary)
-        for action in rule.get("Actions") or []:
-            targets.extend(_targets_from_action(elbv2, factory, frontend["region"], action, notes))
 
     return {
         "listener": f"{listener.get('Protocol', '')}:{listener.get('Port', '')}",
         "rules": rule_summaries,
         "used_default": choice["used_default"],
         "uncertain": bool(choice["possible"]),
-        "selected_targets": targets,
         "notes": notes,
     }
 
 
-def _summarize_rule(rule: dict[str, Any]) -> dict[str, Any]:
-    conditions = []
-    for condition in rule.get("Conditions") or []:
-        conditions.append(condition.get("Field", ""))
-    actions = []
+def _targets_for_rule(
+    elbv2: Any,
+    factory: ClientFactory,
+    region: str,
+    rule: dict[str, Any],
+    notes: list[str],
+) -> list[dict[str, Any]]:
+    targets: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, int | None]] = set()
     for action in rule.get("Actions") or []:
-        actions.append(action.get("Type", ""))
+        for target in _targets_from_action(elbv2, factory, region, action, notes):
+            key = (target.get("target_group", ""), target.get("id", ""), target.get("port"))
+            if key in seen:
+                continue
+            seen.add(key)
+            targets.append(target)
+    return targets
+
+
+def _condition_values(condition: dict[str, Any], key: str) -> list[str]:
+    config = condition.get(key) or {}
+    values = [str(item) for item in (config.get("Values") or []) if item]
+    values.extend(str(item) for item in (condition.get("Values") or []) if item)
+    values.extend(str(item) for item in (config.get("RegexValues") or []) if item)
+    return values
+
+
+def _format_condition(condition: dict[str, Any]) -> str:
+    field = condition.get("Field", "")
+    if field == "source-ip":
+        values = _condition_values(condition, "SourceIpConfig")
+    elif field == "host-header":
+        values = _condition_values(condition, "HostHeaderConfig")
+    elif field == "path-pattern":
+        values = _condition_values(condition, "PathPatternConfig")
+    elif field == "http-request-method":
+        values = _condition_values(condition, "HttpRequestMethodConfig")
+    elif field == "http-header":
+        header = condition.get("HttpHeaderConfig") or {}
+        name = header.get("HttpHeaderName", "")
+        values = [str(item) for item in (header.get("Values") or []) if item]
+        detail = f"{name}={','.join(values)}" if name and values else name or ",".join(values)
+        return f"{field} {detail}".strip()
+    elif field == "query-string":
+        parts = []
+        for item in (condition.get("QueryStringConfig") or {}).get("Values") or []:
+            key = item.get("Key", "")
+            value = item.get("Value", "")
+            if key and value:
+                parts.append(f"{key}={value}")
+            elif value:
+                parts.append(value)
+            elif key:
+                parts.append(key)
+        return f"{field} {', '.join(parts)}".strip()
+    else:
+        values = [str(item) for item in (condition.get("Values") or []) if item]
+    if values:
+        return f"{field} {', '.join(values)}".strip()
+    return field
+
+
+def _target_group_name(arn: str) -> str:
+    marker = ":targetgroup/"
+    if marker in arn:
+        return arn.split(marker, 1)[1].split("/", 1)[0]
+    return arn
+
+
+def _forward_target_groups(action: dict[str, Any]) -> list[str]:
+    groups: list[tuple[str, Any]] = []
+    if action.get("TargetGroupArn"):
+        groups.append((_target_group_name(action["TargetGroupArn"]), None))
+    for group in (action.get("ForwardConfig") or {}).get("TargetGroups") or []:
+        arn = group.get("TargetGroupArn", "")
+        if not arn:
+            continue
+        name = _target_group_name(arn)
+        if any(existing == name for existing, _weight in groups):
+            continue
+        groups.append((name, group.get("Weight")))
+    labels = []
+    show_weight = len(groups) > 1
+    for name, weight in groups:
+        if show_weight and weight is not None:
+            labels.append(f"{name}:{weight}")
+        else:
+            labels.append(name)
+    return labels
+
+
+def _format_action(action: dict[str, Any]) -> str:
+    action_type = action.get("Type", "")
+    if action_type == "forward":
+        groups = _forward_target_groups(action)
+        return f"forward {' '.join(groups)}".strip()
+    if action_type == "redirect":
+        redirect = action.get("RedirectConfig") or {}
+        status = redirect.get("StatusCode", "")
+        protocol = redirect.get("Protocol", "")
+        host = redirect.get("Host", "")
+        port = redirect.get("Port", "")
+        path = redirect.get("Path", "")
+        target = ""
+        if protocol or host or path:
+            target = f"{protocol}://{host}:{port}{path}"
+        return " ".join(part for part in ["redirect", f"HTTP {status}" if status else "", target] if part)
+    if action_type == "fixed-response":
+        status = (action.get("FixedResponseConfig") or {}).get("StatusCode", "")
+        return f"fixed-response HTTP {status}".strip() if status else "fixed-response"
+    return action_type
+
+
+def _summarize_rule(rule: dict[str, Any]) -> dict[str, Any]:
     return {
         "priority": "default" if rule.get("IsDefault") else str(rule.get("Priority", "")),
-        "conditions": conditions,
-        "actions": actions,
+        "conditions": [_format_condition(condition) for condition in rule.get("Conditions") or []],
+        "actions": [_format_action(action) for action in rule.get("Actions") or []],
     }
 
 
@@ -489,14 +601,24 @@ def _describe_target(
         "port": port,
         "health": health,
         "name": "",
+        "instance_type": "",
+        "state": "",
         "private_ip": "",
+        "public_ip": "",
+        "public_ip_kind": "",
+        "allocation_id": "",
+        "vpc_id": "",
         "security_groups": [],
     }
     if target_type == "instance" and target_id:
         try:
-            reservations = factory("ec2", region).describe_instances(InstanceIds=[target_id]).get("Reservations", [])
+            ec2 = factory("ec2", region)
+            reservations = ec2.describe_instances(InstanceIds=[target_id]).get("Reservations", [])
             instance = reservations[0]["Instances"][0]
             detail["private_ip"] = instance.get("PrivateIpAddress", "")
+            detail["instance_type"] = instance.get("InstanceType", "")
+            detail["state"] = (instance.get("State") or {}).get("Name", "")
+            detail["vpc_id"] = instance.get("VpcId", "")
             detail["security_groups"] = [
                 f"{group.get('GroupId', '')} ({group.get('GroupName', '')})".strip()
                 for group in instance.get("SecurityGroups") or []
@@ -505,12 +627,31 @@ def _describe_target(
             for tag in instance.get("Tags") or []:
                 if tag.get("Key") == "Name":
                     detail["name"] = tag.get("Value", "")
+            public_ip = instance.get("PublicIpAddress", "")
+            if public_ip:
+                detail["public_ip"] = public_ip
+                detail["public_ip_kind"], detail["allocation_id"] = _public_ip_kind(ec2, public_ip)
         except (BotoCoreError, ClientError, IndexError, KeyError):
             pass
     elif target_type == "ip" and target_id:
         detail["private_ip"] = target_id
         detail["security_groups"] = _groups_for_private_ip(factory, region, target_id)
     return detail
+
+
+def _public_ip_kind(ec2: Any, public_ip: str) -> tuple[str, str]:
+    try:
+        addresses = ec2.describe_addresses(PublicIps=[public_ip]).get("Addresses", [])
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in {"InvalidAddress.NotFound", "InvalidParameterValue"}:
+            return "auto", ""
+        raise
+    except BotoCoreError:
+        return "", ""
+    if not addresses:
+        return "auto", ""
+    return "elastic", addresses[0].get("AllocationId", "")
 
 
 def _group_labels(factory: ClientFactory, region: str, group_ids: list[str]) -> list[str]:
@@ -547,7 +688,7 @@ def expand_all_listeners(factory: ClientFactory, frontend: dict[str, Any]) -> di
             "listeners": [
                 {
                     "listener": "classic",
-                    "selected_targets": [
+                    "targets": [
                         _describe_target(factory, frontend["region"], "", "instance", item, None, "")
                         for item in frontend.get("instances") or []
                     ],
@@ -562,23 +703,15 @@ def expand_all_listeners(factory: ClientFactory, frontend: dict[str, Any]) -> di
     for listener in listeners:
         notes: list[str] = []
         rules = elbv2.describe_rules(ListenerArn=listener["ListenerArn"]).get("Rules", [])
-        targets: list[dict[str, Any]] = []
-        seen: set[tuple[str, str, int | None]] = set()
         rule_summaries = []
         for rule in sorted(rules, key=lambda item: (item.get("IsDefault", False), int(item.get("Priority") or 0) if str(item.get("Priority", "")).isdigit() else 0)):
-            rule_summaries.append(_summarize_rule(rule))
-            for action in rule.get("Actions") or []:
-                for target in _targets_from_action(elbv2, factory, frontend["region"], action, notes):
-                    key = (target.get("target_group", ""), target.get("id", ""), target.get("port"))
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    targets.append(target)
+            summary = _summarize_rule(rule)
+            summary["targets"] = _targets_for_rule(elbv2, factory, frontend["region"], rule, notes)
+            rule_summaries.append(summary)
         expanded.append(
             {
                 "listener": f"{listener.get('Protocol', '')}:{listener.get('Port', '')}",
                 "rules": rule_summaries,
-                "selected_targets": targets,
                 "notes": notes,
             }
         )

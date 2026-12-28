@@ -1,11 +1,20 @@
+from pathlib import Path
+
+from aws_ip_lookup.cli import main
 from aws_ip_lookup.scoped import (
     find_security_group_users,
     format_instance,
-    format_load_balancer,
     format_security_group_users,
     lookup_instance,
-    lookup_load_balancer,
 )
+from aws_ip_lookup.snapshot_query import lookup_instance_from_snapshot, sg_users_from_snapshot
+from aws_ip_lookup.snapshot import load_snapshot
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
+
+
+def boom(*_args, **_kwargs):
+    raise AssertionError("offline query should not create AWS clients")
 
 
 class FakePaginator:
@@ -122,16 +131,34 @@ def test_security_group_users_split_duplicate_names():
     assert "web-alb" in text
 
 
-def test_lookup_load_balancer_by_profile_region_and_dns():
-    result = lookup_load_balancer(
-        "web-alb.elb.ap-northeast-1.amazonaws.com",
-        "prod",
-        "ap-northeast-1",
-        client_factory_builder=builder,
+def test_lookup_instance_from_snapshot_matches_live_fields():
+    result = lookup_instance_from_snapshot("i-0webprod001", "prod", "ap-northeast-1", load_snapshot(str(FIXTURE)))
+    assert result["instance_type"] == "t3.medium"
+    assert result["public_ip_kind"] == "elastic"
+    assert result["security_groups"] == ["sg-0webprod (web)"]
+    assert result["subnet_id"] == "subnet-1"
+    text = format_instance(result)
+    assert "机型: t3.medium" in text
+    assert "弹性 IP" in text
+
+
+def test_sg_users_from_snapshot_keeps_live_fields():
+    result = sg_users_from_snapshot("web", "prod", "ap-northeast-1", load_snapshot(str(FIXTURE)))
+    assert result["groups"][0]["instances"][0]["instance_id"] == "i-0webprod001"
+    assert result["groups"][0]["load_balancers"][0]["name"] == "web-tokyo"
+    text = format_security_group_users(result)
+    assert "web-tokyo" in text
+
+
+def test_cli_instance_inventory_does_not_create_aws_client(monkeypatch):
+    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    code = main(
+        ["instance", "i-0webprod001", "--profile", "prod", "--region", "ap-northeast-1", "--inventory", str(FIXTURE)]
     )
-    assert result["name"] == "web-alb"
-    assert result["security_groups"] == ["sg-web (web)"]
-    assert result["listeners"] == ["HTTPS:443"]
-    text = format_load_balancer(result)
-    assert "internet-facing" in text
-    assert "sg-web (web)" in text
+    assert code == 0
+
+
+def test_cli_sg_users_inventory_does_not_create_aws_client(monkeypatch):
+    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    code = main(["sg-users", "web", "--profile", "prod", "--region", "ap-northeast-1", "--inventory", str(FIXTURE)])
+    assert code == 0

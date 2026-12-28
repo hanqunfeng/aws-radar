@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from aws_ip_lookup.dns_lookup import format_listener_backend
+
 
 KIND_LABEL = {
     "application": "Application Load Balancer",
@@ -42,7 +44,7 @@ def format_trace(result: dict[str, Any]) -> str:
         for index, item in enumerate(frontends, start=1):
             lines.extend(_format_frontend(index, item))
             lines.append("")
-    else:
+    elif not url.get("is_ip"):
         lines.append("在已扫描的账号里，没有找到与这个地址直接对应的负载均衡、CloudFront、API Gateway 或 Global Accelerator。")
         lines.append("")
 
@@ -63,7 +65,7 @@ def format_trace(result: dict[str, Any]) -> str:
                 )
             )
         lines.append("")
-    elif dns["ipv4"] or dns["ipv6"]:
+    elif (dns["ipv4"] or dns["ipv6"]) and not frontends:
         lines.append("解析出的 IP 没有出现在已扫描账号当前挂载的地址里。")
         lines.append("")
 
@@ -80,8 +82,8 @@ def format_trace(result: dict[str, Any]) -> str:
 def _format_frontend(index: int, item: dict[str, Any]) -> list[str]:
     kind = KIND_LABEL.get(item.get("kind", ""), item.get("kind", ""))
     lines = [
-        f"{index}. {kind}",
-        f"   账号 {item.get('account_id', '')}（{item.get('account_label', '')}） / 区域 {item.get('region', '')}",
+        f"{index}. 账号 {item.get('account_id', '')}（{item.get('account_label', '')}） / 区域 {item.get('region', '')}",
+        f"   {kind}",
         f"   名称: {item.get('name', '')}",
     ]
     if item.get("dns_name"):
@@ -109,26 +111,7 @@ def _format_frontend(index: int, item: dict[str, Any]) -> list[str]:
             lines.append(f"   监听器: {backend['listener']}")
         if backend.get("uncertain"):
             lines.append("   转发判断: 有规则依赖请求头、方法或来源 IP，下面列出可能命中的后端")
-        elif backend.get("used_default"):
+        if backend.get("used_default"):
             lines.append("   转发判断: 未命中更具体的规则，走默认转发")
-        for rule in backend.get("rules") or []:
-            lines.append(
-                f"   规则 {rule.get('priority')}: 条件 {', '.join(rule.get('conditions') or ['无'])}，动作 {', '.join(rule.get('actions') or [])}"
-            )
-        targets = backend.get("selected_targets") or []
-        if targets:
-            lines.append("   后端目标:")
-            for target in targets:
-                name = f"（{target['name']}）" if target.get("name") else ""
-                private_ip = f"  私网 {target['private_ip']}" if target.get("private_ip") else ""
-                groups = ""
-                if target.get("security_groups"):
-                    groups = "  安全组 " + ", ".join(target["security_groups"])
-                lines.append(
-                    f"     - {target.get('type')} {target.get('id')}{name}"
-                    f"  端口 {target.get('port')}  健康状态 {target.get('health') or '-'}{private_ip}"
-                    f"  目标组 {target.get('target_group')}{groups}"
-                )
-        for note in backend.get("notes") or []:
-            lines.append(f"   说明: {note}")
+        lines.extend(format_listener_backend(backend, indent="   "))
     return lines

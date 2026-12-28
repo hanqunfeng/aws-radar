@@ -9,7 +9,7 @@ from typing import Any, Callable, Iterable
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ProfileNotFound
 
-from aws_ip_lookup.iputil import Query, ip_in_query
+from aws_ip_lookup.iputil import Query, ip_in_query, is_internal_ip
 from aws_ip_lookup.models import Inventory, IpRecord, ScanIssue
 
 ClientFactory = Callable[[str, str | None], Any]
@@ -189,9 +189,10 @@ def _records_from_eni(
         if group.get("GroupId")
     )
 
-    def add(ip: str, scope: str, private_ip: str = "") -> None:
+    def add(ip: str, scope: str, private_ip: str = "", public_ip: str = "") -> None:
         if not ip:
             return
+        associated_public = public_ip or (ip if scope == "public" else "")
         records.append(
             IpRecord(
                 ip=ip,
@@ -210,32 +211,37 @@ def _records_from_eni(
                 vpc_id=vpc_id,
                 security_groups=security_groups,
                 instance_type=instance_type,
-                public_ip_kind=_public_ip_kind(ip, scope, elastic),
-                allocation_id=elastic.get(ip, "") if scope == "public" else "",
+                public_ip=associated_public,
+                public_ip_kind=_public_ip_kind(associated_public, elastic),
+                allocation_id=elastic.get(associated_public, "") if associated_public else "",
             )
         )
 
     seen_private: set[str] = set()
     seen_public: set[str] = set()
+    primary_public = (eni.get("Association") or {}).get("PublicIp", "")
     for address in eni.get("PrivateIpAddresses", []) or []:
         private_ip = address.get("PrivateIpAddress", "")
-        if private_ip and private_ip not in seen_private:
-            add(private_ip, "private", private_ip)
-            seen_private.add(private_ip)
         public_ip = (address.get("Association") or {}).get("PublicIp", "")
+        if public_ip:
+            primary_public = primary_public or public_ip
+        if private_ip and private_ip not in seen_private:
+            add(private_ip, "private", private_ip, public_ip)
+            seen_private.add(private_ip)
         if public_ip and public_ip not in seen_public:
-            add(public_ip, "public", private_ip)
+            add(public_ip, "public", private_ip, public_ip)
             seen_public.add(public_ip)
 
     top_public = (eni.get("Association") or {}).get("PublicIp", "")
     if top_public and top_public not in seen_public:
-        add(top_public, "public", primary_private)
+        add(top_public, "public", primary_private, top_public)
+        primary_public = primary_public or top_public
 
     if primary_private and primary_private not in seen_private:
-        add(primary_private, "private", primary_private)
+        add(primary_private, "private", primary_private, primary_public)
 
     for ipv6 in eni.get("Ipv6Addresses", []) or []:
-        add(ipv6.get("Ipv6Address", ""), "ipv6", primary_private)
+        add(ipv6.get("Ipv6Address", ""), "ipv6", primary_private, primary_public)
 
     return records
 
@@ -267,6 +273,7 @@ def _records_from_eip(
             private_ip=address.get("PrivateIpAddress", ""),
             description="Elastic IP",
             associated=associated,
+            public_ip=public_ip,
             public_ip_kind="elastic",
             allocation_id=address.get("AllocationId", ""),
         )
@@ -293,10 +300,10 @@ def _dedupe(records: list[IpRecord]) -> list[IpRecord]:
     )
 
 
-def _public_ip_kind(ip: str, scope: str, elastic_ips: dict[str, str]) -> str:
-    if scope != "public":
+def _public_ip_kind(public_ip: str, elastic_ips: dict[str, str]) -> str:
+    if not public_ip:
         return ""
-    if ip in elastic_ips:
+    if public_ip in elastic_ips:
         return "elastic"
     return "auto"
 
@@ -411,13 +418,7 @@ def lookup_region(
     names, types = _instance_details(ec2, instance_ids)
     addresses: list[dict[str, Any]] = []
     if query.version == 4:
-        try:
-            addresses = ec2.describe_addresses(PublicIps=[ip]).get("Addresses", [])
-        except ClientError as exc:
-            code = exc.response.get("Error", {}).get("Code", "")
-            if code not in {"InvalidAddress.NotFound", "InvalidParameterValue"}:
-                raise
-            addresses = []
+        addresses = _lookup_addresses(ec2, ip, enis)
     elastic_ips = _elastic_ip_map(addresses)
     records: list[IpRecord] = []
     for eni in enis:
@@ -439,15 +440,38 @@ def lookup_region(
     if query.version == 4:
         for address in addresses:
             records.extend(
-                _records_from_eip(
+                record
+                for record in _records_from_eip(
                     address,
                     account_id=account_id,
                     account_label=account_label,
                     profile=profile,
                     region=region,
                 )
+                if record.ip == ip
             )
     return _dedupe(records)
+
+
+def _lookup_addresses(ec2: Any, ip: str, enis: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    public_ips = {ip} if not is_internal_ip(ip) else set()
+    for eni in enis:
+        top_public = (eni.get("Association") or {}).get("PublicIp", "")
+        if top_public:
+            public_ips.add(top_public)
+        for address in eni.get("PrivateIpAddresses", []) or []:
+            associated = (address.get("Association") or {}).get("PublicIp", "")
+            if associated:
+                public_ips.add(associated)
+    if not public_ips:
+        return []
+    try:
+        return ec2.describe_addresses(PublicIps=sorted(public_ips)).get("Addresses", [])
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code not in {"InvalidAddress.NotFound", "InvalidParameterValue"}:
+            raise
+        return []
 
 
 def _scan_targets(

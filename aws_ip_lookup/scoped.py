@@ -5,8 +5,6 @@ from typing import Any, Callable
 from botocore.exceptions import BotoCoreError, ClientError
 
 from aws_ip_lookup.aws_scan import AccountTarget, ClientFactory, default_client_factory, resolve_account_id
-from aws_ip_lookup.dns_lookup import parse_elb_dns_input
-from aws_ip_lookup.frontends import canonical_elb_dns
 
 ClientFactoryBuilder = Callable[[AccountTarget], ClientFactory]
 
@@ -203,103 +201,6 @@ def _load_balancers_using_group(factory: ClientFactory, region: str, group_id: s
     except (BotoCoreError, ClientError):
         pass
     return found
-
-
-def lookup_load_balancer(
-    dns_name: str,
-    profile: str,
-    region: str,
-    client_factory_builder: ClientFactoryBuilder | None = None,
-) -> dict[str, Any]:
-    wanted = parse_elb_dns_input(dns_name)
-    factory, account_id = _factory(profile, client_factory_builder)
-    found = _find_load_balancer(factory, region, wanted)
-    if found is None:
-        raise ValueError(f"在 profile {profile} 的区域 {region} 里没有找到负载均衡器 {wanted}")
-    found["account_id"] = account_id
-    found["profile"] = profile
-    found["region"] = region
-    return found
-
-
-def _find_load_balancer(factory: ClientFactory, region: str, wanted: str) -> dict[str, Any] | None:
-    elbv2 = factory("elbv2", region)
-    paginator = elbv2.get_paginator("describe_load_balancers")
-    for page in paginator.paginate():
-        for balancer in page.get("LoadBalancers", []):
-            if canonical_elb_dns(balancer.get("DNSName", "")) != wanted:
-                continue
-            group_ids = list(balancer.get("SecurityGroups") or [])
-            listeners = elbv2.describe_listeners(LoadBalancerArn=balancer["LoadBalancerArn"]).get("Listeners", [])
-            return {
-                "name": balancer.get("LoadBalancerName", ""),
-                "kind": balancer.get("Type", ""),
-                "dns_name": canonical_elb_dns(balancer.get("DNSName", "")),
-                "scheme": balancer.get("Scheme", ""),
-                "state": (balancer.get("State") or {}).get("Code", ""),
-                "vpc_id": balancer.get("VpcId", ""),
-                "availability_zones": [
-                    item.get("ZoneName", "") for item in balancer.get("AvailabilityZones") or [] if item.get("ZoneName")
-                ],
-                "security_groups": _resolve_group_labels(factory, region, group_ids),
-                "listeners": [
-                    f"{item.get('Protocol', '')}:{item.get('Port', '')}" for item in listeners
-                ],
-            }
-
-    classic = factory("elb", region).describe_load_balancers().get("LoadBalancerDescriptions", [])
-    for balancer in classic:
-        if canonical_elb_dns(balancer.get("DNSName", "")) != wanted:
-            continue
-        return {
-            "name": balancer.get("LoadBalancerName", ""),
-            "kind": "classic",
-            "dns_name": canonical_elb_dns(balancer.get("DNSName", "")),
-            "scheme": balancer.get("Scheme", ""),
-            "state": "",
-            "vpc_id": balancer.get("VPCId", ""),
-            "availability_zones": list(balancer.get("AvailabilityZones") or []),
-            "security_groups": _resolve_group_labels(factory, region, list(balancer.get("SecurityGroups") or [])),
-            "listeners": [
-                f"{item.get('Protocol', '')}:{item.get('LoadBalancerPort', '')}"
-                for item in balancer.get("ListenerDescriptions") or []
-                for item in [item.get("Listener") or {}]
-            ],
-        }
-    return None
-
-
-def _resolve_group_labels(factory: ClientFactory, region: str, group_ids: list[str]) -> list[str]:
-    ids = [item for item in group_ids if item]
-    if not ids:
-        return []
-    try:
-        groups = factory("ec2", region).describe_security_groups(GroupIds=ids).get("SecurityGroups", [])
-    except (BotoCoreError, ClientError):
-        return ids
-    names = {item.get("GroupId", ""): item.get("GroupName", "") for item in groups}
-    return [f"{group_id} ({names[group_id]})" if names.get(group_id) else group_id for group_id in ids]
-
-
-def format_load_balancer(result: dict[str, Any]) -> str:
-    lines = [
-        f"负载均衡: {result.get('name') or '-'}",
-        f"账号: {result['account_id']}（{result['profile']}）",
-        f"区域: {result['region']}",
-        f"类型: {result.get('kind') or '-'}",
-        f"DNS: {result.get('dns_name') or '-'}",
-        f"方案: {result.get('scheme') or '-'}",
-    ]
-    if result.get("state"):
-        lines.append(f"状态: {result['state']}")
-    lines.append(f"VPC: {result.get('vpc_id') or '-'}")
-    zones = result.get("availability_zones") or []
-    lines.append("可用区: " + (", ".join(zones) if zones else "-"))
-    groups = result.get("security_groups") or []
-    lines.append("安全组: " + (", ".join(groups) if groups else "无"))
-    listeners = result.get("listeners") or []
-    lines.append("监听器: " + (", ".join(listeners) if listeners else "无"))
-    return "\n".join(lines) + "\n"
 
 
 def format_security_group_users(result: dict[str, Any]) -> str:

@@ -40,6 +40,8 @@ aws sts get-caller-identity --profile prod
 
 如果这些账号在同一个组织里，也可以不逐个配 profile，而是从管理账号扮演角色。见后面的 `--role-name`。
 
+中国区账号请按后面的「中国区账号」配置凭证、权限和区域。
+
 ## 安装
 
 进入仓库目录后执行：
@@ -72,21 +74,25 @@ aws-radar profiles
 
 | 参数 | 含义 | 不写时会怎样 |
 | --- | --- | --- |
-| `--profiles prod,staging` | 要查哪些账号。多个 profile 用英文逗号分隔，中间不要加空格 | 使用本机全部 profile |
-| `--profile prod` | 只查这一个账号。`instance`、`sg-users`、`lb` 必须写它 | 这三条命令不写就会报错 |
-| `--regions ap-northeast-1,ap-southeast-1` | 只查这些区域。多个区域用英文逗号分隔 | 查询该账号当前已开通的全部区域 |
-| `--region ap-northeast-1` | 只查这一个区域。`instance`、`sg-users`、`lb` 必须写它 | 这三条命令不写就会报错 |
+| `--profiles prod,staging` | 要查哪些账号。多个 profile 用英文逗号分隔，中间不要加空格 | 现场查询时使用本机全部 profile。写了 `--inventory` 且没写账号参数时，搜索整份快照 |
+| `--profile prod` | 只查这一个账号。`instance`、`sg-users` 必须写它 | 这两条命令不写就会报错 |
+| `--regions ap-northeast-1,ap-southeast-1` | 只查这些区域。多个区域用英文逗号分隔 | 查询该账号当前已开通的全部区域。离线查询时，`region` 为 `global` 的 CloudFront、Global Accelerator 仍参与匹配。中国区账号请显式写出 `cn-north-1,cn-northwest-1` |
+| `--region ap-northeast-1` | 只查这一个区域。`instance`、`sg-users` 必须写它 | `instance`、`sg-users` 不写就会报错 |
 | `--json` | 用 JSON 输出，方便保存或给别的程序处理 | 输出给人看的文字 |
 | `--workers 12` | 同时扫描多少个账号和区域 | 默认 12。机器较慢时可以改小 |
 | `--role-name OrganizationAccountAccessRole` | 从当前身份扮演这个角色，进入其他账号 | 不扮演角色，直接使用 profile |
 | `--accounts 111122223333,444455556666` | 配合 `--role-name`，指定要进入的账号 ID | 如果当前身份能列出组织账号，就查询组织内全部活跃账号 |
-| `--source-profile mgmt` | 扮演角色时，用哪个 profile 作为起点 | 使用当前默认凭证 |
-| `--inventory inventory.json` | 使用已经导出的 IP 清单，不再重新扫描全部网卡 | 现场扫描 AWS |
+| `--source-profile mgmt` | 扮演角色时，用哪个 profile 作为起点 | 使用当前默认凭证。离线查询时忽略 |
+| `--inventory inventory.json` | 使用已经导出的完整快照，不再访问 AWS | 现场扫描 AWS |
 
 注意两组名字不要混用：
 
 - `--profiles` 和 `--regions` 是复数，用在会扫描多个账号、多个区域的命令上
 - `--profile` 和 `--region` 是单数，用在已经知道账号和区域的命令上
+
+写了 `--inventory` 后，查询只读这一份快照。`lookup --inventory` 搜索整份文件，忽略 `--profiles`、`--regions`、`--accounts`。其他命令如果同时写了 `--profiles`，按快照里的 `account_label` 或 `profile` 过滤；写了 `--accounts` 则按 `account_id` 过滤。只写了 `--role-name`、没有 `--accounts` 时会报错，需要补上 `--accounts`，或去掉角色参数后搜索整份快照。
+
+旧的仅含 IP 的清单不能再用于 `--inventory`。查询或合并时会提示重新执行 `inventory`，导出完整快照。
 
 ## 按你手头的信息选择命令
 
@@ -94,14 +100,14 @@ aws-radar profiles
 | --- | --- |
 | 一个 IP | `aws-radar lookup` |
 | 一个网站 URL | `aws-radar trace` |
-| 负载均衡器自己的 DNS，但不知道账号和区域 | `aws-radar dns` |
-| 负载均衡器 DNS，并且知道账号和区域 | `aws-radar lb` |
+| 负载均衡器自己的 DNS | `aws-radar lb` |
 | EC2 实例 ID、账号和区域 | `aws-radar instance` |
 | 安全组名称、账号和区域 | `aws-radar sg-users` |
 | 想知道哪些安全组规则引用了某个资源 | `aws-radar who-allows` |
 | 想找出安全组里已经失效的单个 IP | `aws-radar stale` |
 | RDS、Aurora、Redis 的地址 | `aws-radar endpoint` |
-| 想先导出全部 IP，再反复查询 | `aws-radar inventory` |
+| 想先导出完整快照，再反复离线查询 | `aws-radar inventory` |
+| 想把多份账号快照合成一份查询文件 | `aws-radar merge-inventory` |
 
 查看某一条命令的全部参数：
 
@@ -112,7 +118,7 @@ aws-radar trace --help
 
 ## lookup：用 IP 查资源
 
-查出这个 IP 当前挂在哪个账号、哪个区域、哪块网卡或哪台实例上。结果还会包括安全组；如果是 EC2，还会显示机型，以及外网 IP 是弹性 IP 还是自动分配的公网 IP。
+查出这个 IP 当前挂在哪个账号、哪个区域、哪块网卡或哪台实例上。结果还会包括安全组；如果是 EC2，还会显示机型，以及外网 IP 是弹性 IP 还是自动分配的公网 IP。查单个公网 IP 时，会先按 AWS 公开地址段提示的区域扫描；这个区域没有找到资源时，再扫其余已开通区域。
 
 ```bash
 aws-radar lookup 203.0.113.10 --profiles prod,staging,shared,dev
@@ -124,9 +130,9 @@ aws-radar lookup 203.0.113.10 --profiles prod,staging,shared,dev
 | --- | --- | --- |
 | `203.0.113.10` | 是，除非用了 `--file` | 要查的 IP。也可以写网段，例如 `10.20.1.0/24`，或写成 `203.0.113.10/32` |
 | `--profiles` | 否 | 要扫描的账号。不写就扫描本机全部 profile |
-| `--regions` | 否 | 要扫描的区域。不写就扫描各账号已开通区域 |
+| `--regions` | 否 | 要扫描的区域。不写时，单个公网 IP 会先查地址段提示的区域 |
 | `--file sg-ips.txt` | 否 | 从文件读取多个 IP，每行一个。以 `#` 开头的行会被忽略 |
-| `--inventory inventory.json` | 否 | 使用已导出的清单。写了它，就不会再访问 AWS 做全量扫描 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不会再访问 AWS，并搜索整份快照 |
 | `--json` | 否 | 输出 JSON |
 | `--no-ranges` | 否 | 不查询 AWS 公开地址段。默认会附带说明这个公网 IP 是否落在 Amazon 公布的地址段里 |
 | `--workers` | 否 | 并发数，默认 12 |
@@ -139,7 +145,7 @@ aws-radar lookup 203.0.113.10 10.20.1.15 --profiles prod,staging
 aws-radar lookup --file sg-ips.txt --profiles prod,staging,shared,dev
 ```
 
-安全组里 IP 很多时，先导出清单再查，会快很多：
+安全组里 IP 很多时，先导出快照再查，会快很多：
 
 ```bash
 aws-radar inventory --profiles prod,staging,shared,dev -o inventory.json
@@ -147,7 +153,7 @@ aws-radar lookup 203.0.113.10 --inventory inventory.json
 aws-radar lookup --file sg-ips.txt --inventory inventory.json
 ```
 
-没有真实 AWS 账号时，可以用仓库里的样例清单看输出格式：
+没有真实 AWS 账号时，可以用仓库里的样例快照看输出格式：
 
 ```bash
 aws-radar lookup 203.0.113.10 --inventory examples/sample-inventory.json --no-ranges
@@ -164,31 +170,80 @@ aws-radar lookup 203.0.113.10 --inventory examples/sample-inventory.json --no-ra
    地址类型: 公网 IPv4
    资源: eni-0abc123prod → 实例 i-0webprod001（web-prod-1）
    机型: t3.medium
-   公网地址: 弹性 IP（eipalloc-0webprod）
-   对应私网 IP: 10.20.1.15
+   私网 IP: 10.20.1.15
+   公网 IP: 203.0.113.10（弹性 IP，eipalloc-0webprod）
    VPC: vpc-0prodTokyo
    安全组: sg-0webprod (web)
 ```
 
-内网 IP 也可以查。不同 VPC 里可能出现相同的内网 IP，这时要同时看账号、区域和 VPC。
+查询内网 IP 时，结果字段与上面相同。资源如果同时有公网 IP，也会显示出来，并标明是弹性 IP 还是自动分配的公网 IP。不同 VPC 里可能出现相同的内网 IP，这时要同时看账号、区域和 VPC。
 
-## inventory：导出 IP 清单
+## inventory：导出完整快照
 
-把指定账号、指定区域里当前挂着的公网 IP、内网 IP 和 IPv6 导出成文件。后面的 `lookup`、`audit-sg`、`stale` 可以反复使用这份清单。
+把指定账号、指定区域里查询会用到的资源导出成一份完整快照。快照里有 IP、实例、负载均衡、入口资源、安全组和数据库终端节点。后面的 `lookup`、`lb`、`trace`、`who-allows`、`audit-sg`、`stale`、`instance`、`sg-users`、`endpoint` 都可以只读这份文件，不再访问 AWS。
+
+完整快照比以前的 IP 清单更耗时。可以一次导出多个账号，也可以按账号分别导出，再用 `merge-inventory` 合并。某个账号变更时，只重扫该账号。
+
+一次导出多个账号：
 
 ```bash
 aws-radar inventory --profiles prod,staging,shared,dev -o inventory.json
 ```
 
+按账号导出后再合并：
+
+```bash
+aws-radar inventory --profiles prod -o snapshots/prod.json
+aws-radar inventory --profiles staging -o snapshots/staging.json
+aws-radar merge-inventory snapshots/prod.json snapshots/staging.json -o inventory.json
+```
+
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
-| `-o inventory.json` 或 `--output inventory.json` | 否 | 清单保存到哪个文件。不写就保存为当前目录下的 `inventory.json` |
+| `-o inventory.json` 或 `--output inventory.json` | 否 | 快照保存到哪个文件。不写就保存为当前目录下的 `inventory.json` |
 | `--profiles` | 否 | 要导出哪些账号 |
 | `--regions` | 否 | 要导出哪些区域 |
 | `--workers` | 否 | 并发数，默认 12 |
 | `--role-name`、`--accounts`、`--source-profile` | 否 | 跨账号扮演角色时使用 |
 
-清单只代表导出那一刻的状态。机器新建、释放或换 IP 之后，需要重新执行一次 `inventory`。
+导出摘要会列出 IP、实例、负载均衡、入口、安全组、终端节点的数量。某个账号或区域失败时，失败项写入快照的 `issues`，其余范围继续导出。
+
+快照只代表导出那一刻的状态。机器新建、释放或换 IP 之后，需要重新执行一次 `inventory`。旧的仅含 IP 的清单需要重新导出完整快照后，才能继续用于离线查询。
+
+`inventory` 需要后面「需要的只读权限」里列出的全部权限。中国区账号见「中国区账号」。
+
+## merge-inventory：合并账号快照
+
+把多份完整快照合并成一份查询文件。合并只读本地文件，不访问 AWS。
+
+```bash
+aws-radar merge-inventory snapshots/prod.json snapshots/staging.json -o inventory.json
+```
+
+| 参数 | 必需 | 含义 |
+| --- | --- | --- |
+| 快照文件 | 是 | 要合并的完整快照，至少一份。输入必须是新格式 |
+| `-o inventory.json` 或 `--output inventory.json` | 否 | 合并结果保存到哪个文件。不写就保存为当前目录下的 `inventory.json` |
+
+按 `account_id` 合并。同一个 `account_id` 出现多次时，保留该账号导出时间更新的那一份；时间相同则保留命令行里后出现的那一份。被替换账号的扫描范围、失败项和各资源块整账号替换。
+
+查询命令如果直接拿到单账号快照，也可以查，结果里只有这一个账号。
+
+## 用样例快照离线查询
+
+没有真实 AWS 账号时，可以用 `examples/sample-inventory.json` 看离线查询。样例里保留了 `lookup` 用的 IP，并补了实例、负载均衡、CloudFront、安全组和数据库终端节点。
+
+```bash
+aws-radar lookup 203.0.113.10 --inventory examples/sample-inventory.json --no-ranges
+aws-radar lb web-tokyo-1234567890.ap-northeast-1.elb.amazonaws.com --inventory examples/sample-inventory.json
+aws-radar trace https://web.example.com/orders --inventory examples/sample-inventory.json
+aws-radar who-allows 203.0.113.10 --inventory examples/sample-inventory.json
+aws-radar audit-sg --inventory examples/sample-inventory.json
+aws-radar instance i-0webprod001 --profile prod --region ap-northeast-1 --inventory examples/sample-inventory.json
+aws-radar endpoint prod-mysql.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com --inventory examples/sample-inventory.json
+```
+
+`trace`、`lb` 仍会做 DNS 解析。样例里的域名不一定能解析到真实地址，但入口和负载均衡仍按名字匹配。
 
 ## trace：用 URL 查后面的资源
 
@@ -196,32 +251,36 @@ aws-radar inventory --profiles prod,staging,shared,dev -o inventory.json
 
 ```bash
 aws-radar trace https://api.example.com/orders --profiles prod,staging,shared,dev
+aws-radar trace https://api.example.com/orders --inventory inventory.json
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
 | `https://api.example.com/orders` | 是 | 要追踪的 URL。也可以只写主机名，例如 `api.example.com`。不写 `https://` 时，按 `https` 处理 |
-| `--profiles` | 否 | 要扫描的账号 |
-| `--regions` | 否 | 要扫描的区域 |
+| `--profiles` | 否 | 要扫描的账号。写了 `--inventory` 时，按快照里的账号标签或 profile 过滤 |
+| `--regions` | 否 | 要扫描的区域。离线查询时，全球入口仍参与匹配 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS，但仍会做 DNS 解析 |
 | `--json` | 否 | 输出 JSON |
 | `--workers` | 否 | 并发数，默认 12 |
 | `--role-name`、`--accounts`、`--source-profile` | 否 | 跨账号扮演角色时使用 |
 
-路径很重要。同一个负载均衡可能按路径把 `/orders` 和 `/users` 转到不同后端。只写域名时，工具仍会查询，但可能只能列出更多可能的后端。
+路径很重要。同一个负载均衡可能按路径把 `/orders` 和 `/users` 转到不同后端。只写域名时，工具仍会查询，但可能只能列出更多可能的后端。命中的规则会继续展开到目标组和后端；如果后端是 EC2，展示内容与 `lb` 相同。按名字找到入口后，不再反查解析出来的 IP。没找到入口时，仍会用这些 IP 查找实例等账号资源。输入本身是 IP 时，不再查找入口，直接反查该 IP。公网 IP 会先按 AWS 公开地址段提示的区域扫描；这个区域没有找到资源时，再扫其余已开通区域。
 
-## dns：用负载均衡 DNS 查资源
+## lb：用负载均衡 DNS 查资源
 
-当你手里是负载均衡器自己的 DNS，但还不知道它在哪个账号、哪个区域时，用这条命令。
+当你手里是负载均衡器自己的 DNS 时，用这条命令。不知道账号时也可以查。`dns` 是同一条命令的别名。
 
 ```bash
-aws-radar dns my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
+aws-radar lb my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
+aws-radar lb my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --inventory inventory.json
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
 | DNS 名 | 是 | 负载均衡器 DNS，例如 `my-alb-123.elb.ap-northeast-1.amazonaws.com` |
-| `--profiles` | 否 | 要扫描的账号 |
+| `--profiles` | 否 | 要扫描的账号。写了 `--inventory` 时，按快照里的账号标签或 profile 过滤 |
 | `--regions` | 否 | 要扫描的区域。DNS 名里通常已经带有区域，工具会优先查这个区域 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS，但仍会做 DNS 解析 |
 | `--json` | 否 | 输出 JSON |
 | `--workers` | 否 | 并发数，默认 12 |
 
@@ -231,38 +290,23 @@ aws-radar dns my-alb-1234567890.elb.ap-northeast-1.amazonaws.com --profiles prod
 - `ap-northeast-1a.my-alb-123.elb.ap-northeast-1.amazonaws.com`
 - `internal-my-alb-123.elb.ap-northeast-1.amazonaws.com`
 
-结果包括账号、区域、负载均衡器安全组、监听器、转发规则、后端实例，以及这些实例的安全组。
+结果包括账号、区域、状态、可用区、负载均衡器安全组、监听器、转发规则。转发规则会继续展开到目标组和后端；如果后端是 EC2，会显示机型、状态、私网 IP、公网 IP，以及公网 IP 是弹性 IP 还是自动分配的公网 IP。
 
-业务域名，例如 `api.example.com`，不要用 `dns`，请用 `trace`。
-
-## lb：已知账号和区域时，查负载均衡基本信息
-
-如果你已经知道账号和区域，用这条命令更快，因为它只查这一个账号的这一个区域。
-
-```bash
-aws-radar lb my-alb-123.elb.ap-northeast-1.amazonaws.com --profile prod --region ap-northeast-1
-```
-
-| 参数 | 必需 | 含义 |
-| --- | --- | --- |
-| DNS 名 | 是 | 负载均衡器 DNS |
-| `--profile prod` | 是 | 这个负载均衡器所在账号的 profile |
-| `--region ap-northeast-1` | 是 | 这个负载均衡器所在区域 |
-| `--json` | 否 | 输出 JSON |
-
-结果包括名称、类型、状态、是否对公网开放、VPC、可用区、安全组和监听器。
+业务域名，例如 `api.example.com`，不要用 `lb`，请用 `trace`。
 
 ## instance：已知实例 ID 时查 EC2
 
 ```bash
 aws-radar instance i-0webprod001 --profile prod --region ap-northeast-1
+aws-radar instance i-0webprod001 --profile prod --region ap-northeast-1 --inventory inventory.json
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
 | `i-0webprod001` | 是 | EC2 实例 ID |
-| `--profile prod` | 是 | 这台实例所在账号的 profile |
-| `--region ap-northeast-1` | 是 | 这台实例所在区域 |
+| `--profile prod` | 是 | 这台实例所在账号的 profile。写了 `--inventory` 时，用它过滤快照 |
+| `--region ap-northeast-1` | 是 | 这台实例所在区域。写了 `--inventory` 时，用它过滤快照 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS |
 | `--json` | 否 | 输出 JSON |
 
 结果包括状态、机型、名称、内网 IP、外网 IP、外网 IP 是弹性 IP 还是自动分配的公网 IP、VPC、子网和安全组。
@@ -275,13 +319,15 @@ aws-radar instance i-0webprod001 --profile prod --region ap-northeast-1
 aws-radar who-allows 203.0.113.10 --profiles prod,staging,shared,dev
 aws-radar who-allows i-0webprod001 --profiles prod,staging,shared,dev
 aws-radar who-allows my-alb-123.elb.ap-northeast-1.amazonaws.com --profiles prod,staging,shared,dev
+aws-radar who-allows 203.0.113.10 --inventory inventory.json
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
 | 查询对象 | 是 | 可以是 IP、实例 ID，或负载均衡器 DNS |
-| `--profiles` | 否 | 要扫描的账号。反查会查看这些账号里的安全组 |
+| `--profiles` | 否 | 要扫描的账号。反查会查看这些账号里的安全组。写了 `--inventory` 时，按快照过滤 |
 | `--regions` | 否 | 要扫描的区域 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS。查负载均衡 DNS 时仍会做 DNS 解析 |
 | `--json` | 否 | 输出 JSON |
 | `--workers` | 否 | 并发数，默认 12 |
 
@@ -291,18 +337,18 @@ aws-radar who-allows my-alb-123.elb.ap-northeast-1.amazonaws.com --profiles prod
 
 ```bash
 aws-radar audit-sg --profiles prod,staging,shared,dev
-aws-radar audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
-aws-radar audit-sg --profiles prod,staging,shared,dev --inventory inventory.json --unmatched-hosts
+aws-radar audit-sg --inventory inventory.json
+aws-radar audit-sg --inventory inventory.json --unmatched-hosts
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
-| `--profiles` | 否 | 要扫描哪些账号的安全组 |
+| `--profiles` | 否 | 要扫描哪些账号的安全组。写了 `--inventory` 时，按快照过滤安全组 |
 | `--regions` | 否 | 要扫描哪些区域 |
-| `--inventory inventory.json` | 否 | 用已有 IP 清单做对照。不写就先现场生成清单 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS。安全组按账号和区域过滤，网段对照使用快照中的全部 IP |
 | `--unmatched-hosts` | 否 | 只显示当前找不到对应资源的单个主机地址，也就是 `/32` 或 IPv6 `/128` |
 | `--json` | 否 | 输出 JSON |
-| `--workers` | 否 | 生成清单时的并发数，默认 12 |
+| `--workers` | 否 | 现场扫描时的并发数，默认 12 |
 
 `0.0.0.0/0` 和 `::/0` 不会出现在结果里。
 
@@ -312,18 +358,18 @@ aws-radar audit-sg --profiles prod,staging,shared,dev --inventory inventory.json
 
 ```bash
 aws-radar stale --profiles prod,staging,shared,dev
-aws-radar stale --profiles prod,staging,shared,dev --inventory inventory.json
-aws-radar stale --profiles prod,staging,shared,dev --allowlist allowlist.txt
+aws-radar stale --inventory inventory.json
+aws-radar stale --inventory inventory.json --allowlist allowlist.txt
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
-| `--profiles` | 否 | 要扫描哪些账号。不写就扫描本机全部 profile |
+| `--profiles` | 否 | 要扫描哪些账号。不写就扫描本机全部 profile。写了 `--inventory` 且没写账号参数时，搜索整份快照 |
 | `--regions` | 否 | 要扫描哪些区域。不写就扫描各账号已开通区域 |
-| `--inventory inventory.json` | 否 | 用已有清单判断这个 IP 现在还在不在。不写就先现场导出清单 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS。安全组按账号和区域过滤，IP 对照使用快照中的全部地址 |
 | `--allowlist allowlist.txt` | 否 | 白名单文件。名单里的 IP 或网段即使不在你的 AWS 账号里，也不会被当成失效地址。`--whitelist` 是同一个参数的另一个名字 |
 | `--json` | 否 | 输出 JSON |
-| `--workers` | 否 | 生成清单时的并发数，默认 12 |
+| `--workers` | 否 | 现场扫描时的并发数，默认 12 |
 
 它只检查单个主机地址，不检查 `10.0.0.0/8` 这种网段。公司出口 IP、合作方地址如果仍在使用，请写进白名单。
 
@@ -356,13 +402,15 @@ aws-radar stale --profiles prod,staging,shared,dev --allowlist allowlist.txt
 
 ```bash
 aws-radar sg-users web --profile prod --region ap-northeast-1
+aws-radar sg-users web --profile prod --region ap-northeast-1 --inventory inventory.json
 ```
 
 | 参数 | 必需 | 含义 |
 | --- | --- | --- |
 | `web` | 是 | 安全组名称，不是安全组 ID |
-| `--profile prod` | 是 | 安全组所在账号的 profile |
-| `--region ap-northeast-1` | 是 | 安全组所在区域 |
+| `--profile prod` | 是 | 安全组所在账号的 profile。写了 `--inventory` 时，用它过滤快照 |
+| `--region ap-northeast-1` | 是 | 安全组所在区域。写了 `--inventory` 时，用它过滤快照 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS |
 | `--json` | 否 | 输出 JSON |
 
 同一个区域的不同 VPC 里可以有同名安全组。如果出现这种情况，结果会按安全组 ID 和 VPC 分开列出。
@@ -375,6 +423,7 @@ aws-radar sg-users web --profile prod --region ap-northeast-1
 aws-radar endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com:3306 --profiles prod,staging,shared,dev
 aws-radar endpoint 'redis://myredis.xxxxxx.ng.0001.apne1.cache.amazonaws.com:6379' --profiles prod,staging,shared,dev
 aws-radar endpoint 'jdbc:mysql://mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com:3306/app' --profiles prod,staging,shared,dev
+aws-radar endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com --inventory inventory.json
 ```
 
 如果已经知道账号和区域：
@@ -387,9 +436,10 @@ aws-radar endpoint mydb.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com --profile 
 | --- | --- | --- |
 | 终端节点 | 是 | 可以是主机名、`host:port`、`redis://...`、`rediss://...`，或 `jdbc:mysql://...` 这类连接串。连接串里如果有特殊字符，请用引号括起来 |
 | `--profiles` | 否 | 要扫描的账号。和 `--profile` 同时出现时，以 `--profile` 为准 |
-| `--profile prod` | 否 | 只查这一个账号 |
+| `--profile prod` | 否 | 只查这一个账号。写了 `--inventory` 时，用它过滤快照 |
 | `--regions` | 否 | 要扫描的区域 |
-| `--region ap-northeast-1` | 否 | 只查这一个区域。和 `--regions` 同时出现时，以 `--region` 为准 |
+| `--region ap-northeast-1` | 否 | 只查这一个区域。和 `--regions` 同时出现时，以 `--region` 为准。写了 `--inventory` 时，用它过滤快照 |
+| `--inventory inventory.json` | 否 | 使用已导出的完整快照。写了它，就不再访问 AWS |
 | `--json` | 否 | 输出 JSON |
 | `--role-name`、`--accounts`、`--source-profile` | 否 | 跨账号扮演角色时使用 |
 
@@ -430,30 +480,57 @@ aws-radar lookup 203.0.113.10 \
 
 ## 需要的只读权限
 
-查询身份至少需要这些权限：
+查询身份至少需要这些权限。`inventory` 导出完整快照时，也需要下面全部权限。
 
 - `sts:GetCallerIdentity`
 - `ec2:DescribeRegions`
 - `ec2:DescribeNetworkInterfaces`
 - `ec2:DescribeAddresses`
 - `ec2:DescribeInstances`
-- `ec2:DescribeSecurityGroups`，`audit-sg`、`who-allows`、`stale`、`sg-users` 需要
+- `ec2:DescribeSecurityGroups`
 - `elasticloadbalancing:DescribeLoadBalancers`
 - `elasticloadbalancing:DescribeListeners`
 - `elasticloadbalancing:DescribeRules`
 - `elasticloadbalancing:DescribeTargetGroups`
 - `elasticloadbalancing:DescribeTargetHealth`
-- `cloudfront:ListDistributions`，`trace` 需要
-- `globalaccelerator:ListAccelerators`，`trace` 需要
-- `globalaccelerator:ListListeners`，`trace` 需要
-- `globalaccelerator:ListEndpointGroups`，`trace` 需要
-- `apigateway:GET`，`trace` 需要
-- `rds:DescribeDBInstances`，`endpoint` 需要
-- `rds:DescribeDBClusters`，`endpoint` 需要
-- `elasticache:DescribeReplicationGroups`，`endpoint` 需要
-- `elasticache:DescribeCacheClusters`，`endpoint` 需要
+- `cloudfront:ListDistributions`
+- `globalaccelerator:ListAccelerators`
+- `globalaccelerator:ListListeners`
+- `globalaccelerator:ListEndpointGroups`
+- `apigateway:GET`
+- `rds:DescribeDBInstances`
+- `rds:DescribeDBClusters`
+- `elasticache:DescribeReplicationGroups`
+- `elasticache:DescribeCacheClusters`
 
-建议单独做一个只读 profile 来跑这些命令，不要直接使用管理员账号。
+现场查询时，部分命令只用到其中一部分权限。完整快照要把这些资源都导出来，所以导出身份需要上面全部只读权限。
+
+中国区没有 Global Accelerator。国内只读策略去掉这三项即可，其余权限仍要保留。详见「中国区账号」。
+
+建议单独做一个只读 profile 来跑这些命令，不要直接使用管理员账号。创建步骤见 `docs/deploy/readonly-iam.md`。
+
+## 中国区账号
+
+中国区使用单独的账号和凭证，区域是 `cn-north-1`、`cn-northwest-1`。北京、宁夏不提供 Global Accelerator，国内 IAM 也不能写入 `globalaccelerator` 权限。创建国内只读策略时，去掉这三项：
+
+- `globalaccelerator:ListAccelerators`
+- `globalaccelerator:ListListeners`
+- `globalaccelerator:ListEndpointGroups`
+
+国内账号里本来就不会有 Global Accelerator 资源。查 IP、实例、负载均衡、安全组、数据库时，去掉这三项不影响这些结果。海外账号如果还要查 Global Accelerator，那个账号的策略仍需保留这三项。
+
+工具在导出快照和现场执行 `lb`、`trace` 时，仍会访问 Global Accelerator，并且固定使用 `us-west-2`。国内凭证调用失败后，会记一条失败项，然后继续扫描其他资源。已经导出的快照再用 `--inventory` 查询时，不再访问 AWS，这项权限也就用不上。
+
+`inventory` 仍会写出快照。只要快照里有失败项，命令退出码就是 `1`。现场 `lb`、`trace` 仍能查负载均衡、CloudFront、API Gateway，结果里也可能带上这条失败项。
+
+列区域和查 CloudFront 时，工具分别固定访问 `us-east-1`。国内凭证通常不能用这个海外区域。导出或现场扫描时如果没写 `--regions`，列区域失败后，该账号会整段扫不下去。中国区账号请显式指定国内区域：
+
+```bash
+aws-radar inventory --profiles china --regions cn-north-1,cn-northwest-1 -o snapshots/china.json
+aws-radar lookup 203.0.113.10 --profiles china --regions cn-north-1,cn-northwest-1
+```
+
+国内只读用户的创建步骤见 `docs/deploy/readonly-iam.md`。
 
 ## 查不到时怎么看
 
@@ -464,6 +541,7 @@ aws-radar lookup 203.0.113.10 \
 - 这个地址是办公室、合作方或第三方的地址
 - 资源在没有扫描到的账号或区域里，或者当前凭证没有权限
 - Global Accelerator、CloudFront 这类地址不会作为某个区域里的普通网卡地址出现
+- 用的是旧 IP 清单。请重新执行 `inventory` 导出完整快照
 
 AWS 公布的公网地址段只能说明一个 IP 属于 Amazon，以及大概是哪个区域、哪个服务。它不能说明这个 IP 属于哪个客户账号。要确认是不是你的资源，必须用你自己的凭证去查。
 

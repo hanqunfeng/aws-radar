@@ -1,11 +1,25 @@
 {
   "generated_at": "2026-12-26T02:00:00+00:00",
+  "accounts": [
+    {
+      "account_label": "prod",
+      "account_id": "111122223333",
+      "profile": "prod",
+      "generated_at": "2026-12-26T02:00:00+00:00"
+    },
+    {
+      "account_label": "shared",
+      "account_id": "444455556666",
+      "profile": "shared",
+      "generated_at": "2026-12-26T02:00:00+00:00"
+    }
+  ],
   "scanned": [
     {"account_label": "prod", "account_id": "111122223333", "region": "ap-northeast-1", "profile": "prod"},
     {"account_label": "shared", "account_id": "444455556666", "region": "ap-southeast-1", "profile": "shared"}
   ],
   "issues": [],
-  "records": [
+  "ips": [
     {
       "ip": "203.0.113.10",
       "scope": "public",
@@ -24,6 +38,7 @@
       "associated": true,
       "security_groups": ["sg-0webprod (web)"],
       "instance_type": "t3.medium",
+      "public_ip": "203.0.113.10",
       "public_ip_kind": "elastic",
       "allocation_id": "eipalloc-0webprod"
     },
@@ -42,7 +57,12 @@
       "interface_type": "interface",
       "description": "",
       "vpc_id": "vpc-0prodTokyo",
-      "associated": true
+      "associated": true,
+      "security_groups": ["sg-0webprod (web)"],
+      "instance_type": "t3.medium",
+      "public_ip": "203.0.113.10",
+      "public_ip_kind": "elastic",
+      "allocation_id": "eipalloc-0webprod"
     },
     {
       "ip": "198.51.100.20",
@@ -59,7 +79,9 @@
       "interface_type": "nat_gateway",
       "description": "Interface for NAT Gateway nat-0shared",
       "vpc_id": "vpc-0sharedSg",
-      "associated": true
+      "associated": true,
+      "public_ip": "198.51.100.20",
+      "public_ip_kind": "auto"
     },
     {
       "ip": "10.40.0.8",
@@ -76,7 +98,251 @@
       "interface_type": "nat_gateway",
       "description": "Interface for NAT Gateway nat-0shared",
       "vpc_id": "vpc-0sharedSg",
-      "associated": true
+      "associated": true,
+      "public_ip": "198.51.100.20",
+      "public_ip_kind": "auto"
+    }
+  ],
+  "instances": [
+    {
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "profile": "prod",
+      "region": "ap-northeast-1",
+      "instance_id": "i-0webprod001",
+      "name": "web-prod-1",
+      "state": "running",
+      "instance_type": "t3.medium",
+      "private_ip": "10.20.1.15",
+      "public_ip": "203.0.113.10",
+      "public_ip_kind": "elastic",
+      "allocation_id": "eipalloc-0webprod",
+      "vpc_id": "vpc-0prodTokyo",
+      "subnet_id": "subnet-0prodTokyoA",
+      "security_groups": ["sg-0webprod (web)"]
+    }
+  ],
+  "load_balancers": [
+    {
+      "kind": "application",
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "id": "arn:aws:elasticloadbalancing:ap-northeast-1:111122223333:loadbalancer/app/web-tokyo/abc",
+      "name": "web-tokyo",
+      "dns_name": "web-tokyo-1234567890.ap-northeast-1.elb.amazonaws.com",
+      "scheme": "internet-facing",
+      "state": "active",
+      "vpc_id": "vpc-0prodTokyo",
+      "availability_zones": ["ap-northeast-1a", "ap-northeast-1c"],
+      "security_groups": ["sg-0webalb (web-alb)"],
+      "instances": [],
+      "listeners": [
+        {
+          "listener": "HTTPS:443",
+          "protocol": "HTTPS",
+          "port": 443,
+          "rules": [
+            {
+              "priority": "10",
+              "is_default": false,
+              "conditions": [
+                {
+                  "Field": "path-pattern",
+                  "PathPatternConfig": {"Values": ["/orders", "/orders/*"]}
+                }
+              ],
+              "actions": [
+                {
+                  "Type": "forward",
+                  "TargetGroupArn": "arn:aws:elasticloadbalancing:ap-northeast-1:111122223333:targetgroup/web/xyz"
+                }
+              ],
+              "targets": [
+                {
+                  "target_group": "web",
+                  "type": "instance",
+                  "id": "i-0webprod001",
+                  "port": 8080,
+                  "health": "healthy",
+                  "name": "web-prod-1",
+                  "instance_type": "t3.medium",
+                  "state": "running",
+                  "private_ip": "10.20.1.15",
+                  "public_ip": "203.0.113.10",
+                  "public_ip_kind": "elastic",
+                  "allocation_id": "eipalloc-0webprod",
+                  "vpc_id": "vpc-0prodTokyo",
+                  "security_groups": ["sg-0webprod (web)"]
+                }
+              ]
+            },
+            {
+              "priority": "default",
+              "is_default": true,
+              "conditions": [],
+              "actions": [
+                {
+                  "Type": "fixed-response",
+                  "FixedResponseConfig": {"StatusCode": "404", "ContentType": "text/plain"}
+                }
+              ],
+              "targets": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "frontends": [
+    {
+      "kind": "cloudfront",
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "global",
+      "id": "E123SAMPLE",
+      "name": "d111sample.cloudfront.net",
+      "aliases": ["web.example.com"],
+      "origins": ["web-tokyo-1234567890.ap-northeast-1.elb.amazonaws.com"],
+      "match_names": ["d111sample.cloudfront.net", "web.example.com"]
+    }
+  ],
+  "security_groups": [
+    {
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "group_id": "sg-0webprod",
+      "group_name": "web",
+      "vpc_id": "vpc-0prodTokyo",
+      "ingress": [
+        {
+          "protocol": "tcp",
+          "from_port": 8080,
+          "to_port": 8080,
+          "ipv4_cidrs": [],
+          "ipv6_cidrs": [],
+          "referenced_group_ids": ["sg-0webalb"]
+        },
+        {
+          "protocol": "tcp",
+          "from_port": 22,
+          "to_port": 22,
+          "ipv4_cidrs": ["198.51.100.8/32"],
+          "ipv6_cidrs": [],
+          "referenced_group_ids": []
+        }
+      ],
+      "egress": [
+        {
+          "protocol": "-1",
+          "from_port": null,
+          "to_port": null,
+          "ipv4_cidrs": ["0.0.0.0/0"],
+          "ipv6_cidrs": [],
+          "referenced_group_ids": []
+        }
+      ]
+    },
+    {
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "group_id": "sg-0webalb",
+      "group_name": "web-alb",
+      "vpc_id": "vpc-0prodTokyo",
+      "ingress": [
+        {
+          "protocol": "tcp",
+          "from_port": 443,
+          "to_port": 443,
+          "ipv4_cidrs": ["203.0.113.10/32"],
+          "ipv6_cidrs": [],
+          "referenced_group_ids": []
+        }
+      ],
+      "egress": []
+    },
+    {
+      "account_id": "444455556666",
+      "account_label": "shared",
+      "region": "ap-southeast-1",
+      "group_id": "sg-0shared",
+      "group_name": "shared-web",
+      "vpc_id": "vpc-0sharedSg",
+      "ingress": [
+        {
+          "protocol": "tcp",
+          "from_port": 443,
+          "to_port": 443,
+          "ipv4_cidrs": ["198.51.100.20/32"],
+          "ipv6_cidrs": [],
+          "referenced_group_ids": []
+        }
+      ],
+      "egress": []
+    }
+  ],
+  "endpoints": [
+    {
+      "kind": "rds",
+      "role": "instance",
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "name": "prod-mysql",
+      "engine": "mysql",
+      "engine_version": "8.0.35",
+      "port": 3306,
+      "endpoint": "prod-mysql.xxxxxxxxxxxx.ap-northeast-1.rds.amazonaws.com",
+      "status": "available",
+      "vpc_id": "vpc-0prodTokyo",
+      "security_groups": ["sg-0webprod (web)"]
+    },
+    {
+      "kind": "aurora",
+      "role": "cluster",
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "name": "prod-aurora",
+      "engine": "aurora-mysql",
+      "engine_version": "8.0.mysql_aurora.3.04.0",
+      "port": 3306,
+      "endpoint": "prod-aurora.cluster-xxxx.ap-northeast-1.rds.amazonaws.com",
+      "status": "available",
+      "vpc_id": "",
+      "security_groups": ["sg-0webprod (web)"]
+    },
+    {
+      "kind": "aurora",
+      "role": "reader",
+      "account_id": "111122223333",
+      "account_label": "prod",
+      "region": "ap-northeast-1",
+      "name": "prod-aurora",
+      "engine": "aurora-mysql",
+      "engine_version": "8.0.mysql_aurora.3.04.0",
+      "port": 3306,
+      "endpoint": "prod-aurora.cluster-ro-xxxx.ap-northeast-1.rds.amazonaws.com",
+      "status": "available",
+      "vpc_id": "",
+      "security_groups": ["sg-0webprod (web)"]
+    },
+    {
+      "kind": "elasticache",
+      "role": "primary",
+      "account_id": "444455556666",
+      "account_label": "shared",
+      "region": "ap-southeast-1",
+      "name": "shared-redis",
+      "engine": "redis",
+      "engine_version": "7.1",
+      "port": 6379,
+      "endpoint": "shared-redis.xxxxxx.ng.0001.apse1.cache.amazonaws.com",
+      "status": "available",
+      "vpc_id": "vpc-0sharedSg",
+      "security_groups": ["sg-0shared (shared-web)"]
     }
   ]
 }

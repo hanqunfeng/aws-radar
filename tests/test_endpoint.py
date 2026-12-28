@@ -1,6 +1,17 @@
+from pathlib import Path
+
+from aws_ip_lookup.cli import main
 from aws_ip_lookup.endpoint_input import parse_endpoint
 from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
 from aws_ip_lookup.aws_scan import AccountTarget
+from aws_ip_lookup.snapshot import load_snapshot
+from aws_ip_lookup.snapshot_query import lookup_endpoint_from_snapshot
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
+
+
+def boom(*_args, **_kwargs):
+    raise AssertionError("offline query should not create AWS clients")
 
 
 class FakePaginator:
@@ -141,3 +152,23 @@ def test_lookup_rds_and_redis_endpoints():
     assert "elasticache" in text
     assert "sg-redis (redis)" in text
     assert "版本: 7.1.0" in text
+
+
+def test_endpoint_from_snapshot_matches_reader_endpoint():
+    result = lookup_endpoint_from_snapshot(
+        "mydb.cluster-ro-xxxx.ap-northeast-1.rds.amazonaws.com",
+        load_snapshot(str(FIXTURE)),
+    )
+    assert result["matches"][0]["role"] == "reader"
+    assert result["matches"][0]["name"] == "mydb"
+    text = format_endpoint(result)
+    assert "aurora / reader" in text
+
+
+def test_cli_endpoint_inventory_does_not_create_aws_client(monkeypatch):
+    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
+    monkeypatch.setattr("aws_ip_lookup.endpoint_lookup.default_client_factory", boom)
+    code = main(
+        ["endpoint", "mydb.cluster-ro-xxxx.ap-northeast-1.rds.amazonaws.com", "--inventory", str(FIXTURE)]
+    )
+    assert code == 0

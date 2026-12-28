@@ -23,6 +23,7 @@ class IpRecord:
     associated: bool = True
     security_groups: tuple[str, ...] = ()
     instance_type: str = ""
+    public_ip: str = ""
     public_ip_kind: str = ""
     allocation_id: str = ""
 
@@ -44,9 +45,14 @@ class ScanIssue:
     account_label: str
     region: str
     message: str
+    account_id: str = ""
 
     def to_dict(self) -> dict[str, str]:
-        return asdict(self)
+        return {
+            "account_label": self.account_label,
+            "region": self.region,
+            "message": self.message,
+        }
 
 
 @dataclass

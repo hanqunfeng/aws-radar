@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from aws_ip_lookup.aws_scan import (
@@ -10,13 +11,25 @@ from aws_ip_lookup.aws_scan import (
     build_inventory,
     build_targets,
     list_local_profiles,
-    live_lookup,
     search_inventory,
 )
+from aws_ip_lookup.ip_lookup import lookup_ip
 from aws_ip_lookup.iputil import parse_query
 from aws_ip_lookup.models import Inventory
 from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
-from aws_ip_lookup.report import format_inventory_summary, format_lookup
+from aws_ip_lookup.snapshot import load_snapshot, merge_snapshots, snapshot_inventory
+from aws_ip_lookup.snapshot_query import (
+    audit_security_groups_from_snapshot,
+    filter_snapshot,
+    lookup_elb_from_snapshot,
+    lookup_endpoint_from_snapshot,
+    lookup_instance_from_snapshot,
+    sg_users_from_snapshot,
+    trace_from_snapshot,
+    who_allows_from_snapshot,
+)
+from aws_ip_lookup.snapshot_scan import build_snapshot
+from aws_ip_lookup.report import format_lookup, format_snapshot_summary
 from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
 from aws_ip_lookup.stale import format_stale, load_allowlist, stale_host_rules
 from aws_ip_lookup.who_allows import format_who_allows, who_allows
@@ -25,10 +38,8 @@ from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
 from aws_ip_lookup.scoped import (
     find_security_group_users,
     format_instance,
-    format_load_balancer,
     format_security_group_users,
     lookup_instance,
-    lookup_load_balancer,
 )
 from aws_ip_lookup.trace import trace_url
 from aws_ip_lookup.trace_report import format_trace
@@ -65,9 +76,13 @@ def build_parser() -> argparse.ArgumentParser:
     lookup.add_argument("--no-ranges", action="store_true", help="不查询 AWS 公开地址段")
     _add_scan_args(lookup)
 
-    inventory = sub.add_parser("inventory", help="导出所有账号和区域的 IP 清单")
-    inventory.add_argument("-o", "--output", default="inventory.json", help="清单输出路径")
+    inventory = sub.add_parser("inventory", help="导出所有账号和区域的完整快照")
+    inventory.add_argument("-o", "--output", default="inventory.json", help="快照输出路径")
     _add_scan_args(inventory)
+
+    merge = sub.add_parser("merge-inventory", help="把多份完整快照合并成一份查询文件")
+    merge.add_argument("inputs", nargs="+", help="要合并的快照文件")
+    merge.add_argument("-o", "--output", default="inventory.json", help="合并结果输出路径")
 
     audit = sub.add_parser("audit-sg", help="核对安全组里的网段是否属于你的 AWS 资源")
     audit.add_argument("--inventory", help="已有清单；省略则先现场生成")
@@ -77,16 +92,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     trace = sub.add_parser("trace", help="输入 URL，追踪它当前对应的 AWS 资源")
     trace.add_argument("url", help="完整 URL 或主机名，例如 https://api.example.com/orders")
+    trace.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     trace.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(trace)
 
-    dns = sub.add_parser("dns", help="输入负载均衡器 DNS，查出账号、区域和后端资源")
-    dns.add_argument("name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
-    dns.add_argument("--json", action="store_true", help="输出 JSON")
-    _add_scan_args(dns)
+    lb = sub.add_parser(
+        "lb",
+        aliases=["dns"],
+        help="输入负载均衡器 DNS，查出账号、区域和后端资源",
+    )
+    lb.add_argument("name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
+    lb.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
+    lb.add_argument("--json", action="store_true", help="输出 JSON")
+    _add_scan_args(lb)
 
     allows = sub.add_parser("who-allows", help="反查哪些安全组规则引用了这个 IP、实例或负载均衡")
     allows.add_argument("subject", help="IP、实例 ID 或负载均衡 DNS")
+    allows.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     allows.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(allows)
 
@@ -100,24 +122,21 @@ def build_parser() -> argparse.ArgumentParser:
     instance.add_argument("instance_id", help="实例 ID，例如 i-0webprod001")
     instance.add_argument("--profile", required=True, help="这台实例所在账号的 AWS profile")
     instance.add_argument("--region", required=True, help="这台实例所在区域，例如 ap-northeast-1")
+    instance.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     instance.add_argument("--json", action="store_true", help="输出 JSON")
 
     sg_users = sub.add_parser("sg-users", help="查询某个区域里哪些 EC2 和负载均衡器使用了指定安全组")
     sg_users.add_argument("group_name", help="安全组名称")
     sg_users.add_argument("--profile", required=True, help="安全组所在账号的 AWS profile")
     sg_users.add_argument("--region", required=True, help="安全组所在区域，例如 ap-northeast-1")
+    sg_users.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     sg_users.add_argument("--json", action="store_true", help="输出 JSON")
-
-    lb = sub.add_parser("lb", help="按账号 profile、区域和 DNS 查询负载均衡器基本信息")
-    lb.add_argument("dns_name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
-    lb.add_argument("--profile", required=True, help="负载均衡器所在账号的 AWS profile")
-    lb.add_argument("--region", required=True, help="负载均衡器所在区域，例如 ap-northeast-1")
-    lb.add_argument("--json", action="store_true", help="输出 JSON")
 
     endpoint = sub.add_parser("endpoint", help="查询 RDS、Aurora 或 ElastiCache 终端节点")
     endpoint.add_argument("endpoint", help="主机名、host:port，或 redis://、jdbc: 连接串")
     endpoint.add_argument("--profile", help="只查这一个账号 profile")
     endpoint.add_argument("--region", help="只查这一个区域")
+    endpoint.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     endpoint.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(endpoint)
 
@@ -126,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _load_inventory(path: str) -> Inventory:
-    return Inventory.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+    return snapshot_inventory(load_snapshot(path))
 
 
 def _read_queries(args: argparse.Namespace) -> list[str]:
@@ -153,6 +172,48 @@ def _targets_from_args(args: argparse.Namespace) -> list[AccountTarget]:
     )
 
 
+def _offline_snapshot_from_args(args: argparse.Namespace):
+    accounts = _split_csv(getattr(args, "accounts", None))
+    if getattr(args, "role_name", None) and not accounts:
+        raise ValueError("使用 --role-name 时需要 --accounts，或去掉角色参数后搜索整份快照")
+    snapshot = load_snapshot(args.inventory)
+    return filter_snapshot(
+        snapshot,
+        profiles=_split_csv(getattr(args, "profiles", None)),
+        accounts=accounts,
+        regions=_split_csv(getattr(args, "regions", None)),
+    )
+
+
+def _offline_endpoint_snapshot_from_args(args: argparse.Namespace):
+    accounts = _split_csv(getattr(args, "accounts", None))
+    if getattr(args, "role_name", None) and not accounts:
+        raise ValueError("使用 --role-name 时需要 --accounts，或去掉角色参数后搜索整份快照")
+    snapshot = load_snapshot(args.inventory)
+    profiles = [args.profile] if args.profile else _split_csv(args.profiles)
+    regions = [args.region] if args.region else _split_csv(args.regions)
+    return filter_snapshot(
+        snapshot,
+        profiles=profiles,
+        accounts=accounts,
+        regions=regions,
+    )
+
+
+def _offline_audit_snapshots_from_args(args: argparse.Namespace):
+    accounts = _split_csv(getattr(args, "accounts", None))
+    if getattr(args, "role_name", None) and not accounts:
+        raise ValueError("使用 --role-name 时需要 --accounts，或去掉角色参数后搜索整份快照")
+    snapshot = load_snapshot(args.inventory)
+    scoped = filter_snapshot(
+        snapshot,
+        profiles=_split_csv(getattr(args, "profiles", None)),
+        accounts=accounts,
+        regions=_split_csv(getattr(args, "regions", None)),
+    )
+    return scoped, snapshot
+
+
 def _hints_for(ip: str, disabled: bool) -> tuple[list, str]:
     if disabled:
         return [], ""
@@ -174,8 +235,12 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         targets = _targets_from_args(args)
         regions = _split_csv(args.regions)
         if len(queries) == 1 and queries[0].exact:
-            live_results[queries[0].text] = live_lookup(
-                queries[0], targets, regions=regions, workers=args.workers
+            live_results[queries[0].text] = lookup_ip(
+                queries[0].text,
+                targets,
+                regions=regions,
+                workers=args.workers,
+                use_ranges=not args.no_ranges,
             )
         else:
             inventory = build_inventory(targets, regions=regions, workers=args.workers)
@@ -222,26 +287,35 @@ def cmd_lookup(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def cmd_merge_inventory(args: argparse.Namespace) -> int:
+    snapshots = [load_snapshot(path) for path in args.inputs]
+    merged = merge_snapshots(snapshots, datetime.now(timezone.utc).isoformat())
+    Path(args.output).write_text(json.dumps(merged.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    sys.stdout.write(f"已写入 {args.output}\n")
+    return 0
+
+
 def cmd_inventory(args: argparse.Namespace) -> int:
-    inventory = build_inventory(
+    snapshot = build_snapshot(
         _targets_from_args(args),
         regions=_split_csv(args.regions),
         workers=args.workers,
     )
-    Path(args.output).write_text(json.dumps(inventory.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
-    sys.stdout.write(format_inventory_summary(inventory))
+    Path(args.output).write_text(json.dumps(snapshot.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    sys.stdout.write(format_snapshot_summary(snapshot))
     sys.stdout.write(f"已写入 {args.output}\n")
-    return 1 if inventory.issues else 0
+    return 1 if snapshot.issues else 0
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    targets = _targets_from_args(args)
-    regions = _split_csv(args.regions)
     if args.inventory:
-        inventory = _load_inventory(args.inventory)
+        scoped, full = _offline_audit_snapshots_from_args(args)
+        findings = audit_security_groups_from_snapshot(scoped, full)
     else:
+        targets = _targets_from_args(args)
+        regions = _split_csv(args.regions)
         inventory = build_inventory(targets, regions=regions, workers=args.workers)
-    findings = audit_security_groups(inventory, targets, regions=regions)
+        findings = audit_security_groups(inventory, targets, regions=regions)
     if args.json:
         json.dump([item.to_dict() for item in findings], sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -251,12 +325,15 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 
 def cmd_trace(args: argparse.Namespace) -> int:
-    result = trace_url(
-        args.url,
-        _targets_from_args(args),
-        regions=_split_csv(args.regions),
-        workers=args.workers,
-    )
+    if args.inventory:
+        result = trace_from_snapshot(args.url, _offline_snapshot_from_args(args))
+    else:
+        result = trace_url(
+            args.url,
+            _targets_from_args(args),
+            regions=_split_csv(args.regions),
+            workers=args.workers,
+        )
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -267,30 +344,36 @@ def cmd_trace(args: argparse.Namespace) -> int:
     return 1
 
 
-def cmd_dns(args: argparse.Namespace) -> int:
-    result = lookup_elb_dns(
-        args.name,
-        _targets_from_args(args),
-        regions=_split_csv(args.regions),
-        workers=args.workers,
-    )
+def cmd_lb(args: argparse.Namespace) -> int:
+    if args.inventory:
+        result = lookup_elb_from_snapshot(args.name, _offline_snapshot_from_args(args))
+    else:
+        result = lookup_elb_dns(
+            args.name,
+            _targets_from_args(args),
+            regions=_split_csv(args.regions),
+            workers=args.workers,
+        )
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
     else:
         sys.stdout.write(format_dns_lookup(result))
-    if result["load_balancers"] or result["ip_matches"]:
+    if result["load_balancers"]:
         return 0
     return 1
 
 
 def cmd_who_allows(args: argparse.Namespace) -> int:
-    result = who_allows(
-        args.subject,
-        _targets_from_args(args),
-        regions=_split_csv(args.regions),
-        workers=args.workers,
-    )
+    if args.inventory:
+        result = who_allows_from_snapshot(args.subject, _offline_snapshot_from_args(args))
+    else:
+        result = who_allows(
+            args.subject,
+            _targets_from_args(args),
+            regions=_split_csv(args.regions),
+            workers=args.workers,
+        )
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -300,17 +383,16 @@ def cmd_who_allows(args: argparse.Namespace) -> int:
 
 
 def cmd_stale(args: argparse.Namespace) -> int:
-    targets = _targets_from_args(args)
-    regions = _split_csv(args.regions)
     if args.inventory:
-        inventory = _load_inventory(args.inventory)
+        scoped, full = _offline_audit_snapshots_from_args(args)
+        findings = audit_security_groups_from_snapshot(scoped, full)
     else:
+        targets = _targets_from_args(args)
+        regions = _split_csv(args.regions)
         inventory = build_inventory(targets, regions=regions, workers=args.workers)
+        findings = audit_security_groups(inventory, targets, regions=regions)
     allowlist = load_allowlist(args.allowlist) if args.allowlist else []
-    findings = stale_host_rules(
-        audit_security_groups(inventory, targets, regions=regions),
-        allowlist=allowlist,
-    )
+    findings = stale_host_rules(findings, allowlist=allowlist)
     if args.json:
         json.dump([item.to_dict() for item in findings], sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -320,7 +402,15 @@ def cmd_stale(args: argparse.Namespace) -> int:
 
 
 def cmd_instance(args: argparse.Namespace) -> int:
-    result = lookup_instance(args.instance_id, args.profile, args.region)
+    if args.inventory:
+        snapshot = filter_snapshot(
+            load_snapshot(args.inventory),
+            profiles=[args.profile],
+            regions=[args.region],
+        )
+        result = lookup_instance_from_snapshot(args.instance_id, args.profile, args.region, snapshot)
+    else:
+        result = lookup_instance(args.instance_id, args.profile, args.region)
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -329,18 +419,16 @@ def cmd_instance(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_lb(args: argparse.Namespace) -> int:
-    result = lookup_load_balancer(args.dns_name, args.profile, args.region)
-    if args.json:
-        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
-        sys.stdout.write("\n")
-    else:
-        sys.stdout.write(format_load_balancer(result))
-    return 0
-
-
 def cmd_sg_users(args: argparse.Namespace) -> int:
-    result = find_security_group_users(args.group_name, args.profile, args.region)
+    if args.inventory:
+        snapshot = filter_snapshot(
+            load_snapshot(args.inventory),
+            profiles=[args.profile],
+            regions=[args.region],
+        )
+        result = sg_users_from_snapshot(args.group_name, args.profile, args.region, snapshot)
+    else:
+        result = find_security_group_users(args.group_name, args.profile, args.region)
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -350,13 +438,16 @@ def cmd_sg_users(args: argparse.Namespace) -> int:
 
 
 def cmd_endpoint(args: argparse.Namespace) -> int:
-    profiles = [args.profile] if args.profile else _split_csv(args.profiles)
-    regions = [args.region] if args.region else _split_csv(args.regions)
-    result = lookup_endpoint(
-        args.endpoint,
-        build_targets(profiles, args.role_name, _split_csv(args.accounts), args.source_profile),
-        regions=regions,
-    )
+    if args.inventory:
+        result = lookup_endpoint_from_snapshot(args.endpoint, _offline_endpoint_snapshot_from_args(args))
+    else:
+        profiles = [args.profile] if args.profile else _split_csv(args.profiles)
+        regions = [args.region] if args.region else _split_csv(args.regions)
+        result = lookup_endpoint(
+            args.endpoint,
+            build_targets(profiles, args.role_name, _split_csv(args.accounts), args.source_profile),
+            regions=regions,
+        )
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -383,12 +474,14 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_lookup(args)
         if args.command == "inventory":
             return cmd_inventory(args)
+        if args.command == "merge-inventory":
+            return cmd_merge_inventory(args)
         if args.command == "audit-sg":
             return cmd_audit(args)
         if args.command == "trace":
             return cmd_trace(args)
-        if args.command == "dns":
-            return cmd_dns(args)
+        if args.command in {"lb", "dns"}:
+            return cmd_lb(args)
         if args.command == "who-allows":
             return cmd_who_allows(args)
         if args.command == "stale":
@@ -397,8 +490,6 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_instance(args)
         if args.command == "sg-users":
             return cmd_sg_users(args)
-        if args.command == "lb":
-            return cmd_lb(args)
         if args.command == "endpoint":
             return cmd_endpoint(args)
         if args.command == "profiles":

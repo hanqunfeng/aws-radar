@@ -139,6 +139,9 @@ def test_collect_region_inventory_maps_public_and_private_ips():
     assert by_ip["203.0.113.10"].instance_type == "t3.medium"
     assert by_ip["203.0.113.10"].public_ip_kind == "elastic"
     assert by_ip["203.0.113.10"].allocation_id == "eipalloc-1"
+    assert by_ip["10.20.1.15"].public_ip == "203.0.113.10"
+    assert by_ip["10.20.1.15"].public_ip_kind == "elastic"
+    assert by_ip["10.20.1.15"].allocation_id == "eipalloc-1"
 
 
 def test_lookup_region_finds_public_ip():
@@ -153,3 +156,23 @@ def test_lookup_region_finds_public_ip():
     assert len(records) == 1
     assert records[0].account_id == "111122223333"
     assert records[0].resource_id == "eni-1"
+    assert records[0].private_ip == "10.20.1.15"
+    assert records[0].public_ip == "203.0.113.10"
+    assert records[0].public_ip_kind == "elastic"
+
+
+def test_lookup_region_private_ip_includes_elastic_public_ip():
+    records = lookup_region(
+        factory,
+        parse_query("10.20.1.15"),
+        account_id="111122223333",
+        account_label="prod",
+        profile="prod",
+        region="ap-northeast-1",
+    )
+    assert len(records) == 1
+    assert records[0].ip == "10.20.1.15"
+    assert records[0].private_ip == "10.20.1.15"
+    assert records[0].public_ip == "203.0.113.10"
+    assert records[0].public_ip_kind == "elastic"
+    assert records[0].allocation_id == "eipalloc-1"
