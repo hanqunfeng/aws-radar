@@ -28,6 +28,14 @@ def test_parse_elb_dns_input_accepts_hostname_and_rejects_custom_domain():
         parse_elb_dns_input("api.example.com")
 
 
+def test_parse_elb_dns_input_accepts_china_elb_hostname():
+    dns_name = "example.elb.cn-north-1.amazonaws.com.cn"
+    assert looks_like_elb_dns(dns_name)
+    assert parse_elb_dns_input(dns_name) == dns_name
+    assert region_hints([dns_name]) == ["cn-north-1"]
+    assert canonical_elb_dns("cn-north-1a.example.elb.cn-north-1.amazonaws.com.cn") == dns_name
+
+
 def test_format_dns_lookup_shows_account_and_target():
     text = format_dns_lookup(
         {

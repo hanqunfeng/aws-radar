@@ -56,13 +56,38 @@ def default_client_factory(target: AccountTarget) -> ClientFactory:
     return factory
 
 
-def resolve_account_id(factory: ClientFactory) -> str:
+def resolve_caller_identity(factory: ClientFactory) -> dict[str, str]:
     identity = factory("sts", None).get_caller_identity()
-    return identity["Account"]
+    return {
+        "Account": str(identity.get("Account", "")),
+        "Arn": str(identity.get("Arn", "")),
+    }
+
+
+def resolve_account_id(factory: ClientFactory) -> str:
+    return resolve_caller_identity(factory)["Account"]
+
+
+def caller_partition(factory: ClientFactory) -> str:
+    arn = resolve_caller_identity(factory)["Arn"]
+    if arn.startswith("arn:aws-cn:"):
+        return "aws-cn"
+    return "aws"
+
+
+def cloudfront_region(partition: str) -> str:
+    if partition == "aws-cn":
+        return "cn-northwest-1"
+    return "us-east-1"
+
+
+def skip_global_accelerator(partition: str) -> bool:
+    return partition == "aws-cn"
 
 
 def list_enabled_regions(factory: ClientFactory) -> list[str]:
-    ec2 = factory("ec2", "us-east-1")
+    region = "cn-north-1" if caller_partition(factory) == "aws-cn" else "us-east-1"
+    ec2 = factory("ec2", region)
     response = ec2.describe_regions(AllRegions=False)
     return sorted(region["RegionName"] for region in response.get("Regions", []))
 

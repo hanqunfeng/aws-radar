@@ -10,9 +10,12 @@ from botocore.exceptions import BotoCoreError, ClientError
 from aws_ip_lookup.aws_scan import (
     AccountTarget,
     ClientFactory,
+    caller_partition,
+    cloudfront_region,
     default_client_factory,
     list_enabled_regions,
     resolve_account_id,
+    skip_global_accelerator,
 )
 from aws_ip_lookup.dnsresolve import normalize_dns
 from aws_ip_lookup.elb_match import select_listener_rules
@@ -23,7 +26,7 @@ ELB_DESCRIPTION = re.compile(
     re.IGNORECASE,
 )
 ELB_DNS = re.compile(
-    r"^(?:.+\.)?(?:elb\.[a-z0-9-]+\.amazonaws\.com|[a-z0-9-]+\.elb\.amazonaws\.com)$"
+    r"^(?:.+\.)?(?:elb\.[a-z0-9-]+\.amazonaws\.com(?:\.cn)?|[a-z0-9-]+\.elb\.amazonaws\.com(?:\.cn)?)$"
 )
 AZ_PREFIX = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)+-\d[a-z]\.")
 
@@ -57,9 +60,9 @@ def dns_names_of(values: list[str]) -> set[str]:
 def region_hints(names: list[str]) -> list[str]:
     hints: list[str] = []
     patterns = [
-        re.compile(r"\.elb\.([a-z0-9-]+)\.amazonaws\.com$"),
-        re.compile(r"\.([a-z0-9-]+)\.elb\.amazonaws\.com$"),
-        re.compile(r"\.execute-api\.([a-z0-9-]+)\.amazonaws\.com$"),
+        re.compile(r"\.elb\.([a-z0-9-]+)\.amazonaws\.com(?:\.cn)?$"),
+        re.compile(r"\.([a-z0-9-]+)\.elb\.amazonaws\.com(?:\.cn)?$"),
+        re.compile(r"\.execute-api\.([a-z0-9-]+)\.amazonaws\.com(?:\.cn)?$"),
     ]
     for name in names:
         host = normalize_dns(name)
@@ -106,13 +109,14 @@ def find_frontends(
     for target in targets:
         try:
             factory = (client_factory_builder or default_client_factory)(target)
+            partition = caller_partition(factory)
             account_id = target.account_id or resolve_account_id(factory)
             target_regions = regions or hinted or list_enabled_regions(factory)
         except (BotoCoreError, ClientError) as exc:
             issues.append(ScanIssue(target.label, "-", str(exc)))
             continue
 
-        found.extend(_find_global_frontends(factory, target, account_id, wanted, issues))
+        found.extend(_find_global_frontends(factory, target, account_id, wanted, issues, partition))
         for region in target_regions:
             jobs.append((target, factory, account_id, region))
 
@@ -137,9 +141,15 @@ def _find_global_frontends(
     account_id: str,
     wanted: set[str],
     issues: list[ScanIssue],
+    partition: str,
 ) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
-    cloudfront = _safe_call(issues, target.label, "global", lambda: factory("cloudfront", "us-east-1"))
+    cloudfront = _safe_call(
+        issues,
+        target.label,
+        "global",
+        lambda: factory("cloudfront", cloudfront_region(partition)),
+    )
     if cloudfront is not None:
         marker = None
         while True:
@@ -175,6 +185,9 @@ def _find_global_frontends(
             if not dist_list.get("IsTruncated"):
                 break
             marker = dist_list.get("NextMarker")
+
+    if skip_global_accelerator(partition):
+        return found
 
     ga = _safe_call(issues, target.label, "global", lambda: factory("globalaccelerator", "us-west-2"))
     if ga is not None:

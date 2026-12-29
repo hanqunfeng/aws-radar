@@ -76,7 +76,7 @@ aws-radar profiles
 | --- | --- | --- |
 | `--profiles prod,staging` | 要查哪些账号。多个 profile 用英文逗号分隔，中间不要加空格 | 现场查询时使用本机全部 profile。写了 `--inventory` 且没写账号参数时，搜索整份快照 |
 | `--profile prod` | 只查这一个账号。`instance`、`sg-users` 必须写它 | 这两条命令不写就会报错 |
-| `--regions ap-northeast-1,ap-southeast-1` | 只查这些区域。多个区域用英文逗号分隔 | 查询该账号当前已开通的全部区域。离线查询时，`region` 为 `global` 的 CloudFront、Global Accelerator 仍参与匹配。中国区账号请显式写出 `cn-north-1,cn-northwest-1` |
+| `--regions ap-northeast-1,ap-southeast-1` | 只查这些区域。多个区域用英文逗号分隔 | 查询该账号当前已开通的全部区域。离线查询时，`region` 为 `global` 的 CloudFront、Global Accelerator 仍参与匹配。中国区账号也可以显式写出 `cn-north-1,cn-northwest-1` |
 | `--region ap-northeast-1` | 只查这一个区域。`instance`、`sg-users` 必须写它 | `instance`、`sg-users` 不写就会报错 |
 | `--json` | 用 JSON 输出，方便保存或给别的程序处理 | 输出给人看的文字 |
 | `--workers 12` | 同时扫描多少个账号和区域 | 默认 12。机器较慢时可以改小 |
@@ -519,15 +519,14 @@ aws-radar lookup 203.0.113.10 \
 
 国内账号里本来就不会有 Global Accelerator 资源。查 IP、实例、负载均衡、安全组、数据库时，去掉这三项不影响这些结果。海外账号如果还要查 Global Accelerator，那个账号的策略仍需保留这三项。
 
-工具在导出快照和现场执行 `lb`、`trace` 时，仍会访问 Global Accelerator，并且固定使用 `us-west-2`。国内凭证调用失败后，会记一条失败项，然后继续扫描其他资源。已经导出的快照再用 `--inventory` 查询时，不再访问 AWS，这项权限也就用不上。
+工具会根据账号 ARN 判断分区。国内账号导出快照，以及现场执行 `lb`、`trace` 时，会跳过 Global Accelerator，不记失败项。已经导出的快照再用 `--inventory` 查询时，不再访问 AWS。
 
-`inventory` 仍会写出快照。只要快照里有失败项，命令退出码就是 `1`。现场 `lb`、`trace` 仍能查负载均衡、CloudFront、API Gateway，结果里也可能带上这条失败项。
-
-列区域和查 CloudFront 时，工具分别固定访问 `us-east-1`。国内凭证通常不能用这个海外区域。导出或现场扫描时如果没写 `--regions`，列区域失败后，该账号会整段扫不下去。中国区账号请显式指定国内区域：
+国内账号列区域走 `cn-north-1`，查 CloudFront 走 `cn-northwest-1`。没写 `--regions` 时，也会扫描该账号已开通的国内区域。需要的话仍可显式指定：
 
 ```bash
 aws-radar inventory --profiles china --regions cn-north-1,cn-northwest-1 -o snapshots/china.json
 aws-radar lookup 203.0.113.10 --profiles china --regions cn-north-1,cn-northwest-1
+aws-radar lookup 203.0.113.10 --profiles china
 ```
 
 国内只读用户的创建步骤见 `docs/deploy/readonly-iam.md`。

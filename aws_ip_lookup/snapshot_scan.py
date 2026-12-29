@@ -11,10 +11,13 @@ from aws_ip_lookup.aws_scan import (
     AccountTarget,
     ClientFactory,
     _paginate,
+    caller_partition,
+    cloudfront_region,
     collect_region_inventory,
     default_client_factory,
     list_enabled_regions,
     resolve_account_id,
+    skip_global_accelerator,
 )
 from aws_ip_lookup.dnsresolve import normalize_dns
 from aws_ip_lookup.endpoint_lookup import _cache_groups, _rds_groups
@@ -54,6 +57,7 @@ def build_snapshot(
         account_id = target.account_id
         try:
             factory = (client_factory_builder or default_client_factory)(target)
+            partition = caller_partition(factory)
             account_id = target.account_id or resolve_account_id(factory)
             target_regions = regions or list_enabled_regions(factory)
         except (BotoCoreError, ClientError, NoCredentialsError, ProfileNotFound, RuntimeError) as exc:
@@ -63,7 +67,7 @@ def build_snapshot(
             continue
 
         snapshot.accounts.append(_account_record(target, account_id, generated_at))
-        _collect_global_frontends(factory, target, account_id, snapshot)
+        _collect_global_frontends(factory, target, account_id, snapshot, partition)
 
         for region in target_regions:
             jobs.append((target, factory, account_id, region))
@@ -232,16 +236,18 @@ def _collect_global_frontends(
     target: AccountTarget,
     account_id: str,
     snapshot: Snapshot,
+    partition: str,
 ) -> None:
-    accelerators, ga_issues = _list_accelerators(factory, target, account_id)
-    snapshot.frontends.extend(accelerators)
-    snapshot.issues.extend(ga_issues)
+    if not skip_global_accelerator(partition):
+        accelerators, ga_issues = _list_accelerators(factory, target, account_id)
+        snapshot.frontends.extend(accelerators)
+        snapshot.issues.extend(ga_issues)
 
     distributions, cf_issue = _collect_block(
         target,
         account_id,
         "global",
-        lambda: _list_cloudfront(factory, target, account_id),
+        lambda: _list_cloudfront(factory, target, account_id, partition),
     )
     if cf_issue:
         snapshot.issues.append(cf_issue)
@@ -344,8 +350,9 @@ def _list_cloudfront(
     factory: ClientFactory,
     target: AccountTarget,
     account_id: str,
+    partition: str,
 ) -> list[dict[str, Any]]:
-    cloudfront = factory("cloudfront", "us-east-1")
+    cloudfront = factory("cloudfront", cloudfront_region(partition))
     found: list[dict[str, Any]] = []
     marker = None
     while True:

@@ -50,7 +50,7 @@ class FakeSts:
         self.account_id = account_id
 
     def get_caller_identity(self):
-        return {"Account": self.account_id}
+        return {"Account": self.account_id, "Arn": f"arn:aws:iam::{self.account_id}:root"}
 
 
 class FakeEc2:
@@ -156,6 +156,9 @@ class FakeEc2:
         if GroupIds:
             groups = [item for item in groups if item["GroupId"] in GroupIds]
         return {"SecurityGroups": groups}
+
+    def describe_regions(self, AllRegions=False):
+        return {"Regions": [{"RegionName": "us-west-2"}]}
 
 
 class FakeElbv2:

@@ -91,20 +91,50 @@ def lookup_ip(
     )
     if first.records:
         return first
-    remaining = remaining_regions(targets, hinted, client_factory_builder)
-    if not remaining:
-        return live_lookup(
-            query,
-            targets,
-            regions=None,
-            workers=workers,
-            client_factory_builder=client_factory_builder,
+    inventories = [first]
+    scanned_remaining = False
+    listing_failed = False
+    for target in targets:
+        try:
+            factory = (client_factory_builder or default_client_factory)(target)
+            enabled = list_enabled_regions(factory)
+        except Exception:  # noqa: BLE001
+            listing_failed = True
+            continue
+        remaining = [region for region in enabled if region not in hinted]
+        if not remaining:
+            continue
+        scanned_remaining = True
+        inventories.append(
+            live_lookup(
+                query,
+                [target],
+                regions=remaining,
+                workers=workers,
+                client_factory_builder=client_factory_builder,
+            )
         )
-    second = live_lookup(
-        query,
-        targets,
-        regions=remaining,
-        workers=workers,
-        client_factory_builder=client_factory_builder,
-    )
-    return merge_inventory(first, second)
+    if listing_failed and not scanned_remaining:
+        inventories.append(
+            live_lookup(
+                query,
+                targets,
+                regions=None,
+                workers=workers,
+                client_factory_builder=client_factory_builder,
+            )
+        )
+    elif not scanned_remaining:
+        inventories.append(
+            live_lookup(
+                query,
+                targets,
+                regions=None,
+                workers=workers,
+                client_factory_builder=client_factory_builder,
+            )
+        )
+    merged = inventories[0]
+    for item in inventories[1:]:
+        merged = merge_inventory(merged, item)
+    return merged

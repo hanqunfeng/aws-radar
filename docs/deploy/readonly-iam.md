@@ -156,13 +156,12 @@ aws configure --profile radar-china
 aws sts get-caller-identity --profile radar-china
 ```
 
-国内账号里本来就不会有 Global Accelerator 资源。查 IP、实例、负载均衡、安全组、数据库时，去掉这三项权限不影响这些结果。工具仍会尝试访问 Global Accelerator，失败后记一条失败项，其余资源继续查询。`inventory` 只要快照里有失败项，退出码就是 `1`。
-
-列区域和查 CloudFront 时，工具分别固定访问 `us-east-1`。国内凭证通常不能用这个海外区域。查询和导出时请显式指定国内区域：
+国内账号里本来就不会有 Global Accelerator 资源。查 IP、实例、负载均衡、安全组、数据库时，去掉这三项权限不影响这些结果。工具会根据账号 ARN 判断分区。国内账号会跳过 Global Accelerator，列区域走 `cn-north-1`，查 CloudFront 走 `cn-northwest-1`。没写 `--regions` 时，也会扫描已开通的国内区域。
 
 ```bash
 aws-radar inventory --profiles radar-china --regions cn-north-1,cn-northwest-1 -o snapshots/china.json
 aws-radar lookup 203.0.113.10 --profiles radar-china --regions cn-north-1,cn-northwest-1
+aws-radar lookup 203.0.113.10 --profiles radar-china
 ```
 
 海外账号如果还要查 Global Accelerator，继续使用第 1 步里带 `globalaccelerator` 的策略。
