@@ -68,7 +68,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    lookup = sub.add_parser("lookup", help="查询一个或多个 IP")
+    lookup = sub.add_parser(
+        "lookup",
+        help="查询一个或多个 IP",
+        description=(
+            "查出这个 IP 当前挂在哪个账号、哪个区域、哪块网卡或哪台实例上。"
+            "结果还会包括安全组；如果是 EC2，还会显示机型，以及外网 IP 是弹性 IP "
+            "还是自动分配的公网 IP。查单个公网 IP 时，会先按 AWS 公开地址段提示的区域扫描；"
+            "这个区域没有找到资源时，再扫其余已开通区域。"
+        ),
+    )
     lookup.add_argument("ips", nargs="*", help="IP 地址或网段，例如 203.0.113.10 或 10.0.1.8/32")
     lookup.add_argument("--file", help="从文件读取 IP，每行一个")
     lookup.add_argument("--inventory", help="使用已生成的清单文件，不再现场扫描")
@@ -76,21 +85,48 @@ def build_parser() -> argparse.ArgumentParser:
     lookup.add_argument("--no-ranges", action="store_true", help="不查询 AWS 公开地址段")
     _add_scan_args(lookup)
 
-    inventory = sub.add_parser("inventory", help="导出所有账号和区域的完整快照")
+    inventory = sub.add_parser(
+        "inventory",
+        help="导出所有账号和区域的完整快照",
+        description=(
+            "把指定账号、指定区域里查询会用到的资源导出成一份完整快照。"
+            "快照里有 IP、实例、负载均衡、入口资源、安全组和数据库终端节点。"
+            "后面的 lookup、lb、trace、who-allows、audit-sg、stale、instance、sg-users、endpoint "
+            "都可以只读这份文件，不再访问 AWS。"
+        ),
+    )
     inventory.add_argument("-o", "--output", default="inventory.json", help="快照输出路径")
     _add_scan_args(inventory)
 
-    merge = sub.add_parser("merge-inventory", help="把多份完整快照合并成一份查询文件")
+    merge = sub.add_parser(
+        "merge-inventory",
+        help="把多份完整快照合并成一份查询文件",
+        description=(
+            "把多份完整快照合并成一份查询文件。合并只读本地文件，不访问 AWS。"
+            "按 account_id 合并；同一个账号出现多次时，保留导出时间更新的那一份。"
+        ),
+    )
     merge.add_argument("inputs", nargs="+", help="要合并的快照文件")
     merge.add_argument("-o", "--output", default="inventory.json", help="合并结果输出路径")
 
-    audit = sub.add_parser("audit-sg", help="核对安全组里的网段是否属于你的 AWS 资源")
+    audit = sub.add_parser(
+        "audit-sg",
+        help="核对安全组里的网段是否属于你的 AWS 资源",
+        description="扫描安全组规则，并标出每条网段当前对应到了哪些资源。0.0.0.0/0 和 ::/0 不会出现在结果里。",
+    )
     audit.add_argument("--inventory", help="已有清单；省略则先现场生成")
     audit.add_argument("--unmatched-hosts", action="store_true", help="只显示当前找不到归属的单个主机地址")
     audit.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(audit)
 
-    trace = sub.add_parser("trace", help="输入 URL，追踪它当前对应的 AWS 资源")
+    trace = sub.add_parser(
+        "trace",
+        help="输入 URL，追踪它当前对应的 AWS 资源",
+        description=(
+            "输入完整 URL 或主机名，取出主机名、端口和路径，解析 DNS，再查找负载均衡、"
+            "CloudFront、API Gateway、Global Accelerator，以及后面的实例。业务域名用这条命令，不要用 lb。"
+        ),
+    )
     trace.add_argument("url", help="完整 URL 或主机名，例如 https://api.example.com/orders")
     trace.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     trace.add_argument("--json", action="store_true", help="输出 JSON")
@@ -100,39 +136,77 @@ def build_parser() -> argparse.ArgumentParser:
         "lb",
         aliases=["dns"],
         help="输入负载均衡器 DNS，查出账号、区域和后端资源",
+        description=(
+            "当你手里是负载均衡器自己的 DNS 时，用这条命令查出账号、区域、状态、可用区和后端资源。"
+            "不知道账号时也可以查。dns 是同一条命令的别名。业务域名请用 trace。"
+        ),
     )
     lb.add_argument("name", help="负载均衡 DNS，例如 my-alb-123.elb.ap-northeast-1.amazonaws.com")
     lb.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     lb.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(lb)
 
-    allows = sub.add_parser("who-allows", help="反查哪些安全组规则引用了这个 IP、实例或负载均衡")
+    allows = sub.add_parser(
+        "who-allows",
+        help="反查哪些安全组规则引用了这个 IP、实例或负载均衡",
+        description=(
+            "查出哪些安全组规则指向了某个 IP、某台实例，或某个负载均衡器。"
+            "规则里的网段包含这个资源的地址，或者规则直接引用了这个资源挂着的安全组，都会被列出来。"
+        ),
+    )
     allows.add_argument("subject", help="IP、实例 ID 或负载均衡 DNS")
     allows.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     allows.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(allows)
 
-    stale = sub.add_parser("stale", help="找出安全组里已经找不到对应资源的单个 IP")
+    stale = sub.add_parser(
+        "stale",
+        help="找出安全组里已经找不到对应资源的单个 IP",
+        description=(
+            "扫描指定账号、指定区域里的全部安全组，找出规则中的单个 IP。"
+            "如果当前清单里已经没有资源挂着这个地址，就会把它列出来。"
+            "只检查单个主机地址，不检查 10.0.0.0/8 这种网段。"
+        ),
+    )
     stale.add_argument("--inventory", help="已有清单；省略则先现场生成")
     stale.add_argument("--allowlist", "--whitelist", dest="allowlist", help="白名单文件。名单里的 IP 或网段不会被当成失效地址")
     stale.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(stale)
 
-    instance = sub.add_parser("instance", help="按实例 ID、账号 profile 和区域查询 EC2")
+    instance = sub.add_parser(
+        "instance",
+        help="按实例 ID、账号 profile 和区域查询 EC2",
+        description="已知实例 ID、账号 profile 和区域时，查询这台 EC2 的状态、机型、名称、内网 IP、外网 IP、VPC、子网和安全组。",
+    )
     instance.add_argument("instance_id", help="实例 ID，例如 i-0webprod001")
     instance.add_argument("--profile", required=True, help="这台实例所在账号的 AWS profile")
     instance.add_argument("--region", required=True, help="这台实例所在区域，例如 ap-northeast-1")
     instance.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     instance.add_argument("--json", action="store_true", help="输出 JSON")
 
-    sg_users = sub.add_parser("sg-users", help="查询某个区域里哪些 EC2 和负载均衡器使用了指定安全组")
+    sg_users = sub.add_parser(
+        "sg-users",
+        help="查询某个区域里哪些 EC2 和负载均衡器使用了指定安全组",
+        description=(
+            "已知账号、区域和安全组名称时，列出这个区域里正在使用它的 EC2 和负载均衡器。"
+            "同一个区域的不同 VPC 里可以有同名安全组，结果会按安全组 ID 和 VPC 分开列出。"
+        ),
+    )
     sg_users.add_argument("group_name", help="安全组名称")
     sg_users.add_argument("--profile", required=True, help="安全组所在账号的 AWS profile")
     sg_users.add_argument("--region", required=True, help="安全组所在区域，例如 ap-northeast-1")
     sg_users.add_argument("--inventory", help="使用已生成的完整快照，不再访问 AWS")
     sg_users.add_argument("--json", action="store_true", help="输出 JSON")
 
-    endpoint = sub.add_parser("endpoint", help="查询 RDS、Aurora 或 ElastiCache 终端节点")
+    endpoint = sub.add_parser(
+        "endpoint",
+        help="查询 RDS、Aurora 或 ElastiCache 终端节点",
+        description=(
+            "输入数据库或 Redis 的主机名、主机:端口，或 redis://、jdbc: 连接串，"
+            "查出它对应的 RDS、Aurora 或 ElastiCache 资源。"
+            "结果包括资源类型、账号、区域、名称、引擎、版本、端口、状态和安全组。"
+        ),
+    )
     endpoint.add_argument("endpoint", help="主机名、host:port，或 redis://、jdbc: 连接串")
     endpoint.add_argument("--profile", help="只查这一个账号 profile")
     endpoint.add_argument("--region", help="只查这一个区域")
@@ -140,7 +214,11 @@ def build_parser() -> argparse.ArgumentParser:
     endpoint.add_argument("--json", action="store_true", help="输出 JSON")
     _add_scan_args(endpoint)
 
-    sub.add_parser("profiles", help="列出本机可用的 AWS profile")
+    sub.add_parser(
+        "profiles",
+        help="列出本机可用的 AWS profile",
+        description="列出本机已经配置好的 AWS profile。只读取本机 AWS 配置，不访问云资源。",
+    )
     return parser
 
 
