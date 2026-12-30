@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from aws_ip_lookup.models import Inventory, IpRecord, ScanIssue
+from aws_radar.models import Inventory, IpRecord, ScanIssue
 
 REQUIRED_SNAPSHOT_KEYS = ("ips", "instances", "load_balancers", "frontends", "security_groups", "endpoints")
 OLD_SNAPSHOT_ERROR = "这是旧的 IP 清单。请重新执行 aws-radar inventory 生成完整快照。"

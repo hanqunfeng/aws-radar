@@ -3,24 +3,24 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 
-from aws_ip_lookup.aws_scan import search_inventory
-from aws_ip_lookup.dns_lookup import parse_elb_dns_input
-from aws_ip_lookup.dnsresolve import DnsResult, Resolver, resolve_dns
-from aws_ip_lookup.elb_match import select_listener_rules
-from aws_ip_lookup.endpoint_input import parse_endpoint
-from aws_ip_lookup.frontends import (
+from aws_radar.aws_scan import search_inventory
+from aws_radar.dns_lookup import parse_elb_dns_input
+from aws_radar.dnsresolve import DnsResult, Resolver, resolve_dns
+from aws_radar.elb_match import select_listener_rules
+from aws_radar.endpoint_input import parse_endpoint
+from aws_radar.frontends import (
     _summarize_rule,
     canonical_elb_dns,
     dns_names_of,
     parse_elb_description,
 )
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.models import ScanIssue
-from aws_ip_lookup.sg_audit import SecurityGroupFinding, _audit_group
-from aws_ip_lookup.snapshot import Snapshot, snapshot_inventory
-from aws_ip_lookup.trace import _follow_names, _visible_ip_matches
-from aws_ip_lookup.url_input import parse_url_target
-from aws_ip_lookup.who_allows import _group_ids, _rules_for_group, classify_subject
+from aws_radar.iputil import parse_query
+from aws_radar.models import ScanIssue
+from aws_radar.sg_audit import SecurityGroupFinding, _audit_group
+from aws_radar.snapshot import Snapshot, snapshot_inventory
+from aws_radar.trace import _follow_names, _visible_ip_matches
+from aws_radar.url_input import parse_url_target
+from aws_radar.who_allows import _group_ids, _rules_for_group, classify_subject
 
 LB_KINDS = {"application", "network", "gateway", "classic"}
 SNAPSHOT_ONLY_KEYS = {"listeners", "match_names", "dualstack_dns_name"}

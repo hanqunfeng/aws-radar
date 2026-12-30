@@ -4,7 +4,7 @@ import ipaddress
 import re
 from typing import Any
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     build_inventory,
@@ -13,11 +13,11 @@ from aws_ip_lookup.aws_scan import (
     resolve_account_id,
     search_inventory,
 )
-from aws_ip_lookup.dns_lookup import lookup_elb_dns
-from aws_ip_lookup.frontends import looks_like_elb_dns
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.models import Inventory, ScanIssue
-from aws_ip_lookup.sg_audit import _rule_ports
+from aws_radar.dns_lookup import lookup_elb_dns
+from aws_radar.frontends import looks_like_elb_dns
+from aws_radar.iputil import parse_query
+from aws_radar.models import Inventory, ScanIssue
+from aws_radar.sg_audit import _rule_ports
 
 INSTANCE_ID = re.compile(r"^i-[0-9a-z]+$", re.IGNORECASE)
 

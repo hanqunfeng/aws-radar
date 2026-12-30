@@ -1,7 +1,7 @@
 import pytest
 
-from aws_ip_lookup.dns_lookup import format_dns_lookup, parse_elb_dns_input
-from aws_ip_lookup.frontends import canonical_elb_dns, looks_like_elb_dns, region_hints
+from aws_radar.dns_lookup import format_dns_lookup, parse_elb_dns_input
+from aws_radar.frontends import canonical_elb_dns, looks_like_elb_dns, region_hints
 
 
 def test_canonical_elb_dns_strips_dualstack_and_zone():
@@ -139,12 +139,12 @@ def test_format_dns_lookup_keeps_resolved_ips_without_eni_details():
 
 
 def test_lookup_elb_dns_does_not_scan_resolved_ips(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dns_lookup import lookup_elb_dns
-    from aws_ip_lookup.dnsresolve import DnsResult
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dns_lookup import lookup_elb_dns
+    from aws_radar.dnsresolve import DnsResult
 
     monkeypatch.setattr(
-        "aws_ip_lookup.dns_lookup.resolve_dns",
+        "aws_radar.dns_lookup.resolve_dns",
         lambda host, resolver=None: DnsResult(
             host=host,
             chain=[host],
@@ -153,7 +153,7 @@ def test_lookup_elb_dns_does_not_scan_resolved_ips(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.dns_lookup.find_frontends",
+        "aws_radar.dns_lookup.find_frontends",
         lambda *args, **kwargs: (
             [
                 {
@@ -173,18 +173,18 @@ def test_lookup_elb_dns_does_not_scan_resolved_ips(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.dns_lookup.expand_all_listeners",
+        "aws_radar.dns_lookup.expand_all_listeners",
         lambda factory, frontend: {"listeners": []},
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.dns_lookup.default_client_factory",
+        "aws_radar.dns_lookup.default_client_factory",
         lambda target: (lambda service, region: None),
     )
 
     def boom(*args, **kwargs):
         raise AssertionError("dns lookup should not scan resolved IPs")
 
-    monkeypatch.setattr("aws_ip_lookup.dns_lookup.live_lookup", boom, raising=False)
+    monkeypatch.setattr("aws_radar.dns_lookup.live_lookup", boom, raising=False)
 
     result = lookup_elb_dns(
         "internal-my-alb-123.elb.ap-northeast-1.amazonaws.com",
@@ -196,7 +196,7 @@ def test_lookup_elb_dns_does_not_scan_resolved_ips(monkeypatch):
 
 
 def test_summarize_rule_includes_source_ips_target_group_and_status():
-    from aws_ip_lookup.frontends import _summarize_rule
+    from aws_radar.frontends import _summarize_rule
 
     forwarded = _summarize_rule(
         {
@@ -252,7 +252,7 @@ def test_summarize_rule_includes_source_ips_target_group_and_status():
 
 
 def test_lb_parser_accepts_dns_alias_and_profiles():
-    from aws_ip_lookup.cli import build_parser
+    from aws_radar.cli import build_parser
 
     lb_args = build_parser().parse_args(
         ["lb", "web-alb.elb.ap-northeast-1.amazonaws.com", "--profiles", "prod"]
@@ -267,7 +267,7 @@ def test_lb_parser_accepts_dns_alias_and_profiles():
 
 
 def test_lb_parser_accepts_profile_as_abbreviation_of_profiles():
-    from aws_ip_lookup.cli import build_parser
+    from aws_radar.cli import build_parser
 
     args = build_parser().parse_args(
         ["lb", "web-alb.elb.ap-northeast-1.amazonaws.com", "--profile", "prod"]

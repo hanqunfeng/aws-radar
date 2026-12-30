@@ -5,15 +5,15 @@ from typing import Any, Callable
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     default_client_factory,
     list_enabled_regions,
     resolve_account_id,
 )
-from aws_ip_lookup.endpoint_input import EndpointTarget, parse_endpoint
-from aws_ip_lookup.models import ScanIssue
+from aws_radar.endpoint_input import EndpointTarget, parse_endpoint
+from aws_radar.models import ScanIssue
 
 ClientFactoryBuilder = Callable[[AccountTarget], ClientFactory]
 

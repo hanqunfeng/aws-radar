@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     caller_partition,
@@ -17,9 +17,9 @@ from aws_ip_lookup.aws_scan import (
     resolve_account_id,
     skip_global_accelerator,
 )
-from aws_ip_lookup.dnsresolve import normalize_dns
-from aws_ip_lookup.elb_match import select_listener_rules
-from aws_ip_lookup.models import ScanIssue
+from aws_radar.dnsresolve import normalize_dns
+from aws_radar.elb_match import select_listener_rules
+from aws_radar.models import ScanIssue
 
 ELB_DESCRIPTION = re.compile(
     r"^ELB\s+(?:(?P<kind>app|net)/)?(?P<name>[^/]+)(?:/(?P<suffix>[0-9a-f]+))?$",

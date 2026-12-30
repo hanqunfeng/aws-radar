@@ -2,10 +2,10 @@ import json
 
 from botocore.exceptions import ClientError
 
-from aws_ip_lookup.aws_scan import AccountTarget
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.snapshot import Snapshot, load_snapshot
-from aws_ip_lookup.snapshot_scan import build_snapshot
+from aws_radar.aws_scan import AccountTarget
+from aws_radar.cli import main
+from aws_radar.snapshot import Snapshot, load_snapshot
+from aws_radar.snapshot_scan import build_snapshot
 
 ACCOUNT_IDS = {
     "prod": "111122223333",
@@ -493,7 +493,7 @@ def test_cloudfront_and_global_accelerator_collected_once_per_account():
 
 
 def test_format_snapshot_summary_lists_section_counts():
-    from aws_ip_lookup.report import format_snapshot_summary
+    from aws_radar.report import format_snapshot_summary
 
     snapshot = Snapshot(
         generated_at="2026-12-28T06:40:00+00:00",
@@ -549,16 +549,16 @@ def test_classic_elb_failure_keeps_application_load_balancers():
 def test_cli_inventory_writes_complete_snapshot(tmp_path, monkeypatch, capsys):
     output = tmp_path / "inventory.json"
     monkeypatch.setattr(
-        "aws_ip_lookup.cli._targets_from_args",
+        "aws_radar.cli._targets_from_args",
         lambda args: [AccountTarget(label="prod", profile="prod")],
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.snapshot_scan.default_client_factory",
+        "aws_radar.snapshot_scan.default_client_factory",
         make_fake_factory(),
         raising=False,
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.aws_scan.default_client_factory",
+        "aws_radar.aws_scan.default_client_factory",
         make_fake_factory(),
     )
     code = main(["inventory", "--profiles", "prod", "--regions", "us-west-2", "-o", str(output)])

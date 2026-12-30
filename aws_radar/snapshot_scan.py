@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ProfileNotFound
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     _paginate,
@@ -19,17 +19,17 @@ from aws_ip_lookup.aws_scan import (
     resolve_account_id,
     skip_global_accelerator,
 )
-from aws_ip_lookup.dnsresolve import normalize_dns
-from aws_ip_lookup.endpoint_lookup import _cache_groups, _rds_groups
-from aws_ip_lookup.frontends import (
+from aws_radar.dnsresolve import normalize_dns
+from aws_radar.endpoint_lookup import _cache_groups, _rds_groups
+from aws_radar.frontends import (
     _describe_target,
     _group_labels,
     _targets_for_rule,
     canonical_elb_dns,
 )
-from aws_ip_lookup.models import IpRecord, ScanIssue
-from aws_ip_lookup.scoped import _name_from_tags, _public_ip_kind
-from aws_ip_lookup.snapshot import Snapshot
+from aws_radar.models import IpRecord, ScanIssue
+from aws_radar.scoped import _name_from_tags, _public_ip_kind
+from aws_radar.snapshot import Snapshot
 
 ClientFactoryBuilder = Callable[[AccountTarget], ClientFactory]
 

@@ -3,8 +3,8 @@ from __future__ import annotations
 import ipaddress
 from pathlib import Path
 
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.sg_audit import SecurityGroupFinding, format_audit
+from aws_radar.iputil import parse_query
+from aws_radar.sg_audit import SecurityGroupFinding, format_audit
 
 
 def load_allowlist(path: str) -> list[ipaddress._BaseNetwork]:

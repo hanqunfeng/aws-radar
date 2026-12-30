@@ -1,12 +1,12 @@
 from pathlib import Path
 
-from aws_ip_lookup.aws_scan import search_inventory
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.models import Inventory
-from aws_ip_lookup.ranges import classify_aws_ip
-from aws_ip_lookup.report import format_lookup
-from aws_ip_lookup.snapshot import load_snapshot, snapshot_inventory
+from aws_radar.aws_scan import search_inventory
+from aws_radar.cli import main
+from aws_radar.iputil import parse_query
+from aws_radar.models import Inventory
+from aws_radar.ranges import classify_aws_ip
+from aws_radar.report import format_lookup
+from aws_radar.snapshot import load_snapshot, snapshot_inventory
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "sample-inventory.json"
 
@@ -205,17 +205,17 @@ def _live_inventory(ip: str, region: str = "us-west-2") -> Inventory:
 
 
 def test_cli_lookup_uses_aws_range_region_for_public_ip(monkeypatch, capsys):
-    from aws_ip_lookup.aws_scan import AccountTarget
+    from aws_radar.aws_scan import AccountTarget
 
     monkeypatch.setattr(
-        "aws_ip_lookup.cli._targets_from_args",
+        "aws_radar.cli._targets_from_args",
         lambda args: [AccountTarget(label="prod", profile="prod")],
     )
-    from aws_ip_lookup.ranges import AwsRangeHint
+    from aws_radar.ranges import AwsRangeHint
 
-    monkeypatch.setattr("aws_ip_lookup.cli.load_aws_ranges", lambda: {"prefixes": []})
+    monkeypatch.setattr("aws_radar.cli.load_aws_ranges", lambda: {"prefixes": []})
     monkeypatch.setattr(
-        "aws_ip_lookup.cli.classify_aws_ip",
+        "aws_radar.cli.classify_aws_ip",
         lambda ip, ranges: [
             AwsRangeHint(
                 prefix="203.0.113.0/24",
@@ -234,10 +234,10 @@ def test_cli_lookup_uses_aws_range_region_for_public_ip(monkeypatch, capsys):
             return _live_inventory(query.text)
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.load_aws_ranges", lambda: {"prefixes": []})
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.load_aws_ranges", lambda: {"prefixes": []})
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.classify_aws_ip",
+        "aws_radar.ip_lookup.classify_aws_ip",
         lambda ip, ranges: [
             AwsRangeHint(
                 prefix="203.0.113.0/24",
@@ -256,14 +256,14 @@ def test_cli_lookup_uses_aws_range_region_for_public_ip(monkeypatch, capsys):
 
 
 def test_cli_lookup_no_ranges_scans_without_region_hint(monkeypatch, capsys):
-    from aws_ip_lookup.aws_scan import AccountTarget
+    from aws_radar.aws_scan import AccountTarget
 
     monkeypatch.setattr(
-        "aws_ip_lookup.cli._targets_from_args",
+        "aws_radar.cli._targets_from_args",
         lambda args: [AccountTarget(label="prod", profile="prod")],
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.cli.classify_aws_ip",
+        "aws_radar.cli.classify_aws_ip",
         lambda ip, ranges: (_ for _ in ()).throw(AssertionError("no-ranges should skip hints")),
     )
 
@@ -273,7 +273,7 @@ def test_cli_lookup_no_ranges_scans_without_region_hint(monkeypatch, capsys):
         seen.append(regions)
         return _live_inventory(query.text)
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     code = main(["lookup", "203.0.113.20", "--profiles", "prod", "--no-ranges"])
     capsys.readouterr()

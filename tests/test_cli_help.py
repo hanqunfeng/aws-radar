@@ -1,6 +1,6 @@
 import pytest
 
-from aws_ip_lookup.cli import build_parser
+from aws_radar.cli import build_parser
 
 LOOKUP_DESCRIPTION = (
     "查出这个 IP 当前挂在哪个账号、哪个区域、哪块网卡或哪台实例上。"

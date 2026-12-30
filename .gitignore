@@ -7,6 +7,5 @@ dist/
 build/
 inventory.json
 .cache/
-.aws-ip-cache/
 **/superpowers/
 .superpowers

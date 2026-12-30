@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from aws_ip_lookup.aws_scan import AccountTarget, ClientFactory, default_client_factory, list_enabled_regions, resolve_account_id
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.models import Inventory, IpRecord
-from aws_ip_lookup.aws_scan import search_inventory
+from aws_radar.aws_scan import AccountTarget, ClientFactory, default_client_factory, list_enabled_regions, resolve_account_id
+from aws_radar.iputil import parse_query
+from aws_radar.models import Inventory, IpRecord
+from aws_radar.aws_scan import search_inventory
 
 
 @dataclass

@@ -1,8 +1,8 @@
-from aws_ip_lookup.aws_scan import AccountTarget, caller_partition, list_enabled_regions
-from aws_ip_lookup.frontends import find_frontends
-from aws_ip_lookup.ip_lookup import lookup_ip
-from aws_ip_lookup.models import Inventory
-from aws_ip_lookup.snapshot_scan import build_snapshot
+from aws_radar.aws_scan import AccountTarget, caller_partition, list_enabled_regions
+from aws_radar.frontends import find_frontends
+from aws_radar.ip_lookup import lookup_ip
+from aws_radar.models import Inventory
+from aws_radar.snapshot_scan import build_snapshot
 from test_snapshot_scan import CallCounter, make_fake_factory
 
 
@@ -125,8 +125,8 @@ def test_mixed_lookup_remaining_regions_stay_within_each_account(monkeypatch):
         calls.append(([target.label for target in targets], regions))
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.hinted_regions_for_ip", lambda ip: ["us-west-2"])
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.hinted_regions_for_ip", lambda ip: ["us-west-2"])
 
     overseas = make_fake_factory()
     china = china_factory()

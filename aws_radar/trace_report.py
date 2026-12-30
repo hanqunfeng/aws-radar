@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from aws_ip_lookup.dns_lookup import format_listener_backend
+from aws_radar.dns_lookup import format_listener_backend
 
 
 KIND_LABEL = {

@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from typing import Callable
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     default_client_factory,
     list_enabled_regions,
     live_lookup,
 )
-from aws_ip_lookup.iputil import is_internal_ip, parse_query
-from aws_ip_lookup.models import Inventory
-from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
+from aws_radar.iputil import is_internal_ip, parse_query
+from aws_radar.models import Inventory
+from aws_radar.ranges import classify_aws_ip, load_aws_ranges
 
 
 def hinted_regions_for_ip(ip: str) -> list[str]:

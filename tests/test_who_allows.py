@@ -2,13 +2,13 @@ import ipaddress
 
 from pathlib import Path
 
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.models import IpRecord
-from aws_ip_lookup.sg_audit import SecurityGroupFinding
-from aws_ip_lookup.snapshot import load_snapshot
-from aws_ip_lookup.snapshot_query import who_allows_from_snapshot
-from aws_ip_lookup.stale import stale_host_rules
-from aws_ip_lookup.who_allows import _match_reasons, classify_subject
+from aws_radar.cli import main
+from aws_radar.models import IpRecord
+from aws_radar.sg_audit import SecurityGroupFinding
+from aws_radar.snapshot import load_snapshot
+from aws_radar.snapshot_query import who_allows_from_snapshot
+from aws_radar.stale import stale_host_rules
+from aws_radar.who_allows import _match_reasons, classify_subject
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
 
@@ -82,7 +82,7 @@ def test_stale_host_rules_keep_only_unmatched_single_ips():
     result = stale_host_rules([matched, stale, office])
     assert [item.cidr for item in result] == ["198.51.100.8/32"]
 
-    from aws_ip_lookup.iputil import parse_query
+    from aws_radar.iputil import parse_query
 
     allowed = stale_host_rules([stale], allowlist=[parse_query("198.51.100.0/24").network])
     assert allowed == []

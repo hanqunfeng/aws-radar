@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.snapshot import Snapshot, load_snapshot, merge_snapshots, snapshot_inventory
+from aws_radar.cli import main
+from aws_radar.snapshot import Snapshot, load_snapshot, merge_snapshots, snapshot_inventory
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
 
@@ -343,8 +343,8 @@ def test_cli_merge_inventory_does_not_create_aws_client(tmp_path, monkeypatch):
     def boom(*_args, **_kwargs):
         raise AssertionError("merge-inventory must not create AWS clients")
 
-    monkeypatch.setattr("aws_ip_lookup.aws_scan.default_client_factory", boom)
-    monkeypatch.setattr("aws_ip_lookup.aws_scan.build_targets", boom)
+    monkeypatch.setattr("aws_radar.aws_scan.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.aws_scan.build_targets", boom)
     first_path = tmp_path / "a.json"
     second_path = tmp_path / "b.json"
     output_path = tmp_path / "out.json"

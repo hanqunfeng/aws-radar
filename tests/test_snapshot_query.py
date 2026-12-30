@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.snapshot import load_snapshot
-from aws_ip_lookup.snapshot_query import (
+from aws_radar.cli import main
+from aws_radar.snapshot import load_snapshot
+from aws_radar.snapshot_query import (
     audit_security_groups_from_snapshot,
     filter_snapshot,
     lookup_elb_from_snapshot,
@@ -43,7 +43,7 @@ def test_trace_from_snapshot_matches_accelerator_dualstack():
 
 
 def test_offline_lb_does_not_create_aws_client(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.dns_lookup.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.dns_lookup.default_client_factory", boom)
     code = main(["lb", "web-alb.elb.us-west-2.elb.amazonaws.com", "--inventory", str(FIXTURE)])
     assert code == 0
 
@@ -140,8 +140,8 @@ def test_trace_from_snapshot_recovers_load_balancer_from_eni_description():
 
 
 def test_cli_trace_inventory_filters_out_of_scope_issues(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.trace.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.trace.default_client_factory", boom)
     code = main(
         [
             "trace",
@@ -169,7 +169,7 @@ def test_cli_lb_inventory_rejects_old_snapshot(tmp_path, capsys):
 
 
 def test_cli_offline_lb_does_not_call_build_targets(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
     code = main(["lb", "web-alb.elb.us-west-2.elb.amazonaws.com", "--inventory", str(FIXTURE)])
     assert code == 0
 
@@ -178,19 +178,19 @@ def test_offline_lb_still_resolves_dns(monkeypatch):
     seen: list[str] = []
 
     def fake_resolve(host, resolver=None):
-        from aws_ip_lookup.dnsresolve import DnsResult
+        from aws_radar.dnsresolve import DnsResult
 
         seen.append(host)
         return DnsResult(host=host, chain=[host], ipv4=["203.0.113.50"], ipv6=[])
 
-    monkeypatch.setattr("aws_ip_lookup.snapshot_query.resolve_dns", fake_resolve)
+    monkeypatch.setattr("aws_radar.snapshot_query.resolve_dns", fake_resolve)
     result = lookup_elb_from_snapshot("web-alb.elb.us-west-2.elb.amazonaws.com", snapshot)
     assert seen == ["web-alb.elb.us-west-2.elb.amazonaws.com"]
     assert result["dns"]["ipv4"] == ["203.0.113.50"]
 
 
 def test_audit_from_snapshot_matches_ip_without_aws(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.sg_audit.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.sg_audit.default_client_factory", boom)
     code = main(["audit-sg", "--inventory", str(FIXTURE)])
     assert code == 0
 
@@ -235,12 +235,12 @@ def test_who_allows_from_snapshot_elb_still_resolves_dns(monkeypatch):
     seen: list[str] = []
 
     def fake_resolve(host, resolver=None):
-        from aws_ip_lookup.dnsresolve import DnsResult
+        from aws_radar.dnsresolve import DnsResult
 
         seen.append(host)
         return DnsResult(host=host, chain=[host], ipv4=["203.0.113.50"], ipv6=[])
 
-    monkeypatch.setattr("aws_ip_lookup.snapshot_query.resolve_dns", fake_resolve)
+    monkeypatch.setattr("aws_radar.snapshot_query.resolve_dns", fake_resolve)
     result = who_allows_from_snapshot("web-alb.elb.us-west-2.elb.amazonaws.com", snapshot)
     assert seen == ["web-alb.elb.us-west-2.elb.amazonaws.com"]
     assert result["kind"] == "elb"
@@ -260,15 +260,15 @@ def test_who_allows_from_snapshot_keeps_live_lb_group_label_mismatch():
 
 
 def test_cli_who_allows_inventory_does_not_call_aws(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.who_allows.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.who_allows.default_client_factory", boom)
     code = main(["who-allows", "203.0.113.10", "--inventory", str(FIXTURE)])
     assert code == 0
 
 
 def test_cli_stale_inventory_does_not_call_aws(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.sg_audit.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.sg_audit.default_client_factory", boom)
     code = main(["stale", "--inventory", str(FIXTURE), "--json"])
     captured = capsys.readouterr()
     assert code == 0
@@ -276,13 +276,13 @@ def test_cli_stale_inventory_does_not_call_aws(monkeypatch, capsys):
 
 
 def test_cli_audit_inventory_does_not_call_build_targets(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
     code = main(["audit-sg", "--inventory", str(FIXTURE)])
     assert code == 0
 
 
 def test_cli_audit_inventory_matches_ips_outside_account_scope(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
     code = main(
         [
             "audit-sg",
@@ -379,8 +379,8 @@ def test_endpoint_from_snapshot_keeps_live_fields():
 
 
 def test_cli_instance_inventory_does_not_create_aws_client(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.scoped.default_client_factory", boom)
     code = main(
         [
             "instance",
@@ -402,8 +402,8 @@ def test_cli_instance_inventory_does_not_create_aws_client(monkeypatch, capsys):
 
 
 def test_cli_sg_users_inventory_does_not_create_aws_client(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.scoped.default_client_factory", boom)
     code = main(
         [
             "sg-users",
@@ -424,8 +424,8 @@ def test_cli_sg_users_inventory_does_not_create_aws_client(monkeypatch, capsys):
 
 
 def test_cli_endpoint_inventory_does_not_create_aws_client(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.endpoint_lookup.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.endpoint_lookup.default_client_factory", boom)
     code = main(
         [
             "endpoint",
@@ -442,7 +442,7 @@ def test_cli_endpoint_inventory_does_not_create_aws_client(monkeypatch, capsys):
 
 
 def test_cli_endpoint_inventory_filters_profile_and_region(monkeypatch, capsys):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
     code = main(
         [
             "endpoint",

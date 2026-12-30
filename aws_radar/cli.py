@@ -6,19 +6,19 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     build_inventory,
     build_targets,
     list_local_profiles,
     search_inventory,
 )
-from aws_ip_lookup.ip_lookup import lookup_ip
-from aws_ip_lookup.iputil import parse_query
-from aws_ip_lookup.models import Inventory
-from aws_ip_lookup.ranges import classify_aws_ip, load_aws_ranges
-from aws_ip_lookup.snapshot import load_snapshot, merge_snapshots, snapshot_inventory
-from aws_ip_lookup.snapshot_query import (
+from aws_radar.ip_lookup import lookup_ip
+from aws_radar.iputil import parse_query
+from aws_radar.models import Inventory
+from aws_radar.ranges import classify_aws_ip, load_aws_ranges
+from aws_radar.snapshot import load_snapshot, merge_snapshots, snapshot_inventory
+from aws_radar.snapshot_query import (
     audit_security_groups_from_snapshot,
     filter_snapshot,
     lookup_elb_from_snapshot,
@@ -28,21 +28,21 @@ from aws_ip_lookup.snapshot_query import (
     trace_from_snapshot,
     who_allows_from_snapshot,
 )
-from aws_ip_lookup.snapshot_scan import build_snapshot
-from aws_ip_lookup.report import format_lookup, format_snapshot_summary
-from aws_ip_lookup.sg_audit import audit_security_groups, format_audit
-from aws_ip_lookup.stale import format_stale, load_allowlist, stale_host_rules
-from aws_ip_lookup.who_allows import format_who_allows, who_allows
-from aws_ip_lookup.dns_lookup import format_dns_lookup, lookup_elb_dns
-from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
-from aws_ip_lookup.scoped import (
+from aws_radar.snapshot_scan import build_snapshot
+from aws_radar.report import format_lookup, format_snapshot_summary
+from aws_radar.sg_audit import audit_security_groups, format_audit
+from aws_radar.stale import format_stale, load_allowlist, stale_host_rules
+from aws_radar.who_allows import format_who_allows, who_allows
+from aws_radar.dns_lookup import format_dns_lookup, lookup_elb_dns
+from aws_radar.endpoint_lookup import format_endpoint, lookup_endpoint
+from aws_radar.scoped import (
     find_security_group_users,
     format_instance,
     format_security_group_users,
     lookup_instance,
 )
-from aws_ip_lookup.trace import trace_url
-from aws_ip_lookup.trace_report import format_trace
+from aws_radar.trace import trace_url
+from aws_radar.trace_report import format_trace
 
 
 def _split_csv(value: str | None) -> list[str] | None:

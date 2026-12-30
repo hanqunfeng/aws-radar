@@ -9,8 +9,8 @@ from typing import Any, Callable, Iterable
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ProfileNotFound
 
-from aws_ip_lookup.iputil import Query, ip_in_query, is_internal_ip
-from aws_ip_lookup.models import Inventory, IpRecord, ScanIssue
+from aws_radar.iputil import Query, ip_in_query, is_internal_ip
+from aws_radar.models import Inventory, IpRecord, ScanIssue
 
 ClientFactory = Callable[[str, str | None], Any]
 
@@ -34,7 +34,7 @@ def _session_for(target: AccountTarget) -> boto3.Session:
         sts = base.client("sts")
         assumed = sts.assume_role(
             RoleArn=target.role_arn,
-            RoleSessionName="aws-ip-lookup",
+            RoleSessionName="aws-radar",
         )
         creds = assumed["Credentials"]
         return boto3.Session(

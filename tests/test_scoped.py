@@ -1,14 +1,14 @@
 from pathlib import Path
 
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.scoped import (
+from aws_radar.cli import main
+from aws_radar.scoped import (
     find_security_group_users,
     format_instance,
     format_security_group_users,
     lookup_instance,
 )
-from aws_ip_lookup.snapshot_query import lookup_instance_from_snapshot, sg_users_from_snapshot
-from aws_ip_lookup.snapshot import load_snapshot
+from aws_radar.snapshot_query import lookup_instance_from_snapshot, sg_users_from_snapshot
+from aws_radar.snapshot import load_snapshot
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
 
@@ -151,7 +151,7 @@ def test_sg_users_from_snapshot_keeps_live_fields():
 
 
 def test_cli_instance_inventory_does_not_create_aws_client(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.scoped.default_client_factory", boom)
     code = main(
         ["instance", "i-0webprod001", "--profile", "prod", "--region", "ap-northeast-1", "--inventory", str(FIXTURE)]
     )
@@ -159,6 +159,6 @@ def test_cli_instance_inventory_does_not_create_aws_client(monkeypatch):
 
 
 def test_cli_sg_users_inventory_does_not_create_aws_client(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.scoped.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.scoped.default_client_factory", boom)
     code = main(["sg-users", "web", "--profile", "prod", "--region", "ap-northeast-1", "--inventory", str(FIXTURE)])
     assert code == 0

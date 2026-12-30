@@ -2,21 +2,21 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     default_client_factory,
 )
-from aws_ip_lookup.dnsresolve import DnsResult, Resolver, resolve_dns
-from aws_ip_lookup.frontends import (
+from aws_radar.dnsresolve import DnsResult, Resolver, resolve_dns
+from aws_radar.frontends import (
     expand_load_balancer,
     find_frontends,
     find_load_balancer_by_name,
     parse_elb_description,
 )
-from aws_ip_lookup.ip_lookup import lookup_ip
-from aws_ip_lookup.models import IpRecord, ScanIssue
-from aws_ip_lookup.url_input import UrlTarget, parse_url_target
+from aws_radar.ip_lookup import lookup_ip
+from aws_radar.models import IpRecord, ScanIssue
+from aws_radar.url_input import UrlTarget, parse_url_target
 
 
 def trace_url(

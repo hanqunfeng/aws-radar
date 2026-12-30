@@ -4,7 +4,7 @@ from typing import Any, Callable
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from aws_ip_lookup.aws_scan import AccountTarget, ClientFactory, default_client_factory, resolve_account_id
+from aws_radar.aws_scan import AccountTarget, ClientFactory, default_client_factory, resolve_account_id
 
 ClientFactoryBuilder = Callable[[AccountTarget], ClientFactory]
 

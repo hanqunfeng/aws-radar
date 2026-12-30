@@ -30,7 +30,7 @@ class AwsRangeHint:
 
 
 def default_cache_path() -> Path:
-    return Path.home() / ".cache" / "aws-ip-lookup" / "ip-ranges.json"
+    return Path.home() / ".cache" / "aws-radar" / "ip-ranges.json"
 
 
 def load_aws_ranges(cache_path: Path | None = None, timeout: int = 20) -> dict[str, Any]:
@@ -40,7 +40,7 @@ def load_aws_ranges(cache_path: Path | None = None, timeout: int = 20) -> dict[s
 
     request = urllib.request.Request(
         AWS_IP_RANGES_URL,
-        headers={"User-Agent": "aws-ip-lookup/1.0"},
+        headers={"User-Agent": "aws-radar/1.0"},
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:

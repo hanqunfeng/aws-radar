@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from aws_ip_lookup.iputil import Query, is_internal_ip
-from aws_ip_lookup.models import Inventory, IpRecord
-from aws_ip_lookup.ranges import AwsRangeHint
-from aws_ip_lookup.snapshot import Snapshot
+from aws_radar.iputil import Query, is_internal_ip
+from aws_radar.models import Inventory, IpRecord
+from aws_radar.ranges import AwsRangeHint
+from aws_radar.snapshot import Snapshot
 
 
 SCOPE_LABEL = {

@@ -1,8 +1,8 @@
-from aws_ip_lookup.dnsresolve import resolve_dns
-from aws_ip_lookup.elb_match import host_matches, path_matches, select_listener_rules
-from aws_ip_lookup.frontends import parse_elb_description, region_hints
-from aws_ip_lookup.trace_report import format_trace
-from aws_ip_lookup.url_input import parse_url_target
+from aws_radar.dnsresolve import resolve_dns
+from aws_radar.elb_match import host_matches, path_matches, select_listener_rules
+from aws_radar.frontends import parse_elb_description, region_hints
+from aws_radar.trace_report import format_trace
+from aws_radar.url_input import parse_url_target
 
 
 def test_parse_full_url_and_bare_host():
@@ -350,12 +350,12 @@ def test_format_trace_still_lists_instance_ip_matches():
 
 
 def test_trace_url_omits_identified_elb_ip_matches(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(
             host=host,
             chain=[host, "jenkins-123.elb.us-west-2.amazonaws.com"],
@@ -364,7 +364,7 @@ def test_trace_url_omits_identified_elb_ip_matches(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.find_frontends",
+        "aws_radar.trace.find_frontends",
         lambda *args, **kwargs: (
             [
                 {
@@ -384,18 +384,18 @@ def test_trace_url_omits_identified_elb_ip_matches(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.expand_load_balancer",
+        "aws_radar.trace.expand_load_balancer",
         lambda factory, frontend, host, path, port: {"listener": "HTTP:80", "rules": [], "notes": []},
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.default_client_factory",
+        "aws_radar.trace.default_client_factory",
         lambda target: (lambda service, region: None),
     )
 
     def boom(*args, **kwargs):
         raise AssertionError("trace should not scan resolved IPs after finding a frontend")
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", boom)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", boom)
 
     result = trace_url(
         "https://jenkins-123.elb.us-west-2.amazonaws.com/",
@@ -407,13 +407,13 @@ def test_trace_url_omits_identified_elb_ip_matches(monkeypatch):
 
 
 def test_trace_url_keeps_instance_ip_matches(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.models import Inventory, IpRecord
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.models import Inventory, IpRecord
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(
             host=host,
             chain=[host],
@@ -421,7 +421,7 @@ def test_trace_url_keeps_instance_ip_matches(monkeypatch):
             ipv6=[],
         ),
     )
-    monkeypatch.setattr("aws_ip_lookup.trace.find_frontends", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr("aws_radar.trace.find_frontends", lambda *args, **kwargs: ([], []))
 
     def fake_live_lookup(query, targets, regions=None, workers=12, client_factory_builder=None):
         return Inventory(
@@ -442,7 +442,7 @@ def test_trace_url_keeps_instance_ip_matches(monkeypatch):
             ],
         )
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     result = trace_url(
         "https://app.example.com/",
@@ -454,13 +454,13 @@ def test_trace_url_keeps_instance_ip_matches(monkeypatch):
 
 
 def test_trace_url_keeps_elb_ip_match_when_balancer_not_recovered(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.models import Inventory, IpRecord
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.models import Inventory, IpRecord
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(
             host=host,
             chain=[host],
@@ -468,13 +468,13 @@ def test_trace_url_keeps_elb_ip_match_when_balancer_not_recovered(monkeypatch):
             ipv6=[],
         ),
     )
-    monkeypatch.setattr("aws_ip_lookup.trace.find_frontends", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr("aws_radar.trace.find_frontends", lambda *args, **kwargs: ([], []))
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.default_client_factory",
+        "aws_radar.trace.default_client_factory",
         lambda target: (lambda service, region: None),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.find_load_balancer_by_name",
+        "aws_radar.trace.find_load_balancer_by_name",
         lambda factory, region, name, kind: None,
     )
 
@@ -496,7 +496,7 @@ def test_trace_url_keeps_elb_ip_match_when_balancer_not_recovered(monkeypatch):
             ],
         )
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     result = trace_url(
         "https://app.example.com/",
@@ -507,12 +507,12 @@ def test_trace_url_keeps_elb_ip_match_when_balancer_not_recovered(monkeypatch):
 
 
 def test_trace_url_skips_ip_scan_when_frontend_found(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(
             host=host,
             chain=[host, "jenkins-123.elb.us-west-2.amazonaws.com"],
@@ -521,7 +521,7 @@ def test_trace_url_skips_ip_scan_when_frontend_found(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.find_frontends",
+        "aws_radar.trace.find_frontends",
         lambda *args, **kwargs: (
             [
                 {
@@ -541,18 +541,18 @@ def test_trace_url_skips_ip_scan_when_frontend_found(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.expand_load_balancer",
+        "aws_radar.trace.expand_load_balancer",
         lambda factory, frontend, host, path, port: {"listener": "HTTP:80", "rules": [], "notes": []},
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.default_client_factory",
+        "aws_radar.trace.default_client_factory",
         lambda target: (lambda service, region: None),
     )
 
     def boom(*args, **kwargs):
         raise AssertionError("trace should not scan resolved IPs after finding a frontend")
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", boom)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", boom)
 
     result = trace_url(
         "https://jenkins-123.elb.us-west-2.amazonaws.com/",
@@ -564,7 +564,7 @@ def test_trace_url_skips_ip_scan_when_frontend_found(monkeypatch):
 
 
 def _instance_inventory(ip: str, region: str = "us-west-2"):
-    from aws_ip_lookup.models import Inventory, IpRecord
+    from aws_radar.models import Inventory, IpRecord
 
     return Inventory(
         generated_at="",
@@ -586,20 +586,20 @@ def _instance_inventory(ip: str, region: str = "us-west-2"):
 
 
 def test_trace_url_skips_frontend_lookup_for_ip_input(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.trace import trace_url
 
     def boom(*args, **kwargs):
         raise AssertionError("trace should not search frontends for an IP input")
 
-    monkeypatch.setattr("aws_ip_lookup.trace.find_frontends", boom)
+    monkeypatch.setattr("aws_radar.trace.find_frontends", boom)
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.live_lookup",
+        "aws_radar.ip_lookup.live_lookup",
         lambda query, targets, regions=None, workers=12, client_factory_builder=None: _instance_inventory(query.text),
     )
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.load_aws_ranges", lambda: {}, raising=False)
+    monkeypatch.setattr("aws_radar.ip_lookup.load_aws_ranges", lambda: {}, raising=False)
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.classify_aws_ip",
+        "aws_radar.ip_lookup.classify_aws_ip",
         lambda ip, ranges: [],
         raising=False,
     )
@@ -611,19 +611,19 @@ def test_trace_url_skips_frontend_lookup_for_ip_input(monkeypatch):
 
 
 def test_trace_url_uses_aws_range_region_for_public_ip(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.models import Inventory
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.models import Inventory
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(host=host, chain=[host], ipv4=["203.0.113.20"], ipv6=[]),
     )
-    monkeypatch.setattr("aws_ip_lookup.trace.find_frontends", lambda *args, **kwargs: ([], []))
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.load_aws_ranges", lambda: {"prefixes": []}, raising=False)
+    monkeypatch.setattr("aws_radar.trace.find_frontends", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr("aws_radar.ip_lookup.load_aws_ranges", lambda: {"prefixes": []}, raising=False)
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.classify_aws_ip",
+        "aws_radar.ip_lookup.classify_aws_ip",
         lambda ip, ranges: [type("Hint", (), {"region": "us-west-2"})()],
         raising=False,
     )
@@ -636,7 +636,7 @@ def test_trace_url_uses_aws_range_region_for_public_ip(monkeypatch):
             return _instance_inventory(query.text)
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     result = trace_url("https://app.example.com/", [AccountTarget(label="prod", profile="prod")])
     assert seen == [["us-west-2"]]
@@ -644,28 +644,28 @@ def test_trace_url_uses_aws_range_region_for_public_ip(monkeypatch):
 
 
 def test_trace_url_falls_back_when_hinted_region_misses(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.dnsresolve import DnsResult
-    from aws_ip_lookup.models import Inventory
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.dnsresolve import DnsResult
+    from aws_radar.models import Inventory
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.resolve_dns",
+        "aws_radar.trace.resolve_dns",
         lambda host, resolver=None: DnsResult(host=host, chain=[host], ipv4=["203.0.113.20"], ipv6=[]),
     )
-    monkeypatch.setattr("aws_ip_lookup.trace.find_frontends", lambda *args, **kwargs: ([], []))
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.load_aws_ranges", lambda: {"prefixes": []}, raising=False)
+    monkeypatch.setattr("aws_radar.trace.find_frontends", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr("aws_radar.ip_lookup.load_aws_ranges", lambda: {"prefixes": []}, raising=False)
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.classify_aws_ip",
+        "aws_radar.ip_lookup.classify_aws_ip",
         lambda ip, ranges: [type("Hint", (), {"region": "us-west-2"})()],
         raising=False,
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.default_client_factory",
+        "aws_radar.ip_lookup.default_client_factory",
         lambda target: (lambda service, region: None),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.list_enabled_regions",
+        "aws_radar.ip_lookup.list_enabled_regions",
         lambda factory: ["us-east-1", "us-west-2"],
         raising=False,
     )
@@ -678,7 +678,7 @@ def test_trace_url_falls_back_when_hinted_region_misses(monkeypatch):
             return _instance_inventory(query.text, region="us-east-1")
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     result = trace_url("https://app.example.com/", [AccountTarget(label="prod", profile="prod")])
     assert seen == [["us-west-2"], ["us-east-1"]]
@@ -686,16 +686,16 @@ def test_trace_url_falls_back_when_hinted_region_misses(monkeypatch):
 
 
 def test_trace_url_private_ip_does_not_use_range_region(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.models import Inventory
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.models import Inventory
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.trace.find_frontends",
+        "aws_radar.trace.find_frontends",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("no frontend lookup")),
     )
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.load_aws_ranges",
+        "aws_radar.ip_lookup.load_aws_ranges",
         lambda: (_ for _ in ()).throw(AssertionError("private IP should not use range hints")),
         raising=False,
     )
@@ -706,19 +706,19 @@ def test_trace_url_private_ip_does_not_use_range_region(monkeypatch):
         seen.append(regions)
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     trace_url("10.20.1.15", [AccountTarget(label="prod", profile="prod")])
     assert seen == [None]
 
 
 def test_trace_url_honors_explicit_regions_over_range_hint(monkeypatch):
-    from aws_ip_lookup.aws_scan import AccountTarget
-    from aws_ip_lookup.models import Inventory
-    from aws_ip_lookup.trace import trace_url
+    from aws_radar.aws_scan import AccountTarget
+    from aws_radar.models import Inventory
+    from aws_radar.trace import trace_url
 
     monkeypatch.setattr(
-        "aws_ip_lookup.ip_lookup.load_aws_ranges",
+        "aws_radar.ip_lookup.load_aws_ranges",
         lambda: (_ for _ in ()).throw(AssertionError("explicit regions should skip range hints")),
         raising=False,
     )
@@ -729,7 +729,7 @@ def test_trace_url_honors_explicit_regions_over_range_hint(monkeypatch):
         seen.append(regions)
         return Inventory(generated_at="", records=[])
 
-    monkeypatch.setattr("aws_ip_lookup.ip_lookup.live_lookup", fake_live_lookup)
+    monkeypatch.setattr("aws_radar.ip_lookup.live_lookup", fake_live_lookup)
 
     trace_url(
         "54.69.236.41",

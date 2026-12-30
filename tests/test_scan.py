@@ -1,5 +1,5 @@
-from aws_ip_lookup.aws_scan import collect_region_inventory, lookup_region
-from aws_ip_lookup.iputil import parse_query
+from aws_radar.aws_scan import collect_region_inventory, lookup_region
+from aws_radar.iputil import parse_query
 
 
 class FakePaginator:

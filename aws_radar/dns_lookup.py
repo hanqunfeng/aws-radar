@@ -3,19 +3,19 @@ from __future__ import annotations
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
-from aws_ip_lookup.aws_scan import (
+from aws_radar.aws_scan import (
     AccountTarget,
     ClientFactory,
     default_client_factory,
 )
-from aws_ip_lookup.dnsresolve import Resolver, resolve_dns
-from aws_ip_lookup.frontends import (
+from aws_radar.dnsresolve import Resolver, resolve_dns
+from aws_radar.frontends import (
     canonical_elb_dns,
     expand_all_listeners,
     find_frontends,
     looks_like_elb_dns,
 )
-from aws_ip_lookup.models import ScanIssue
+from aws_radar.models import ScanIssue
 
 
 def parse_elb_dns_input(value: str) -> str:

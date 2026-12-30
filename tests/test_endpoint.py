@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from aws_ip_lookup.cli import main
-from aws_ip_lookup.endpoint_input import parse_endpoint
-from aws_ip_lookup.endpoint_lookup import format_endpoint, lookup_endpoint
-from aws_ip_lookup.aws_scan import AccountTarget
-from aws_ip_lookup.snapshot import load_snapshot
-from aws_ip_lookup.snapshot_query import lookup_endpoint_from_snapshot
+from aws_radar.cli import main
+from aws_radar.endpoint_input import parse_endpoint
+from aws_radar.endpoint_lookup import format_endpoint, lookup_endpoint
+from aws_radar.aws_scan import AccountTarget
+from aws_radar.snapshot import load_snapshot
+from aws_radar.snapshot_query import lookup_endpoint_from_snapshot
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "complete-snapshot.json"
 
@@ -166,8 +166,8 @@ def test_endpoint_from_snapshot_matches_reader_endpoint():
 
 
 def test_cli_endpoint_inventory_does_not_create_aws_client(monkeypatch):
-    monkeypatch.setattr("aws_ip_lookup.cli.build_targets", boom)
-    monkeypatch.setattr("aws_ip_lookup.endpoint_lookup.default_client_factory", boom)
+    monkeypatch.setattr("aws_radar.cli.build_targets", boom)
+    monkeypatch.setattr("aws_radar.endpoint_lookup.default_client_factory", boom)
     code = main(
         ["endpoint", "mydb.cluster-ro-xxxx.ap-northeast-1.rds.amazonaws.com", "--inventory", str(FIXTURE)]
     )
