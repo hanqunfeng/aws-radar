@@ -66,6 +66,27 @@ aws-radar --help
 aws-radar profiles
 ```
 
+zsh 可以按 Tab 补全 `aws-radar` 的子命令和参数。补全脚本在项目的 `completions/_aws-radar`。本机把它软连接到 zsh 的补全目录：
+
+```bash
+mkdir -p ~/.zfunc
+ln -s "$(pwd)/completions/_aws-radar" ~/.zfunc/_aws-radar
+```
+
+如果你的 `~/.zshrc` 还没有把 `~/.zfunc` 放进 `fpath`，加上：
+
+```bash
+fpath+=~/.zfunc
+autoload -Uz compinit && compinit
+```
+
+然后新开一个终端。之后可以这样用：
+
+```bash
+aws-radar <Tab>
+aws-radar lookup --profiles <Tab>
+```
+
 `aws-radar profiles` 会列出本机已经配置好的 AWS profile。后面的例子里，`prod,staging,shared,dev` 要换成你自己的 profile 名。
 
 ## 先看懂几个常用参数

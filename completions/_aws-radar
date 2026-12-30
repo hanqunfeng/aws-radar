@@ -1,0 +1,219 @@
+#compdef aws-radar
+
+_aws_radar_regions=(
+  af-south-1
+  ap-east-1
+  ap-northeast-1
+  ap-northeast-2
+  ap-northeast-3
+  ap-south-1
+  ap-south-2
+  ap-southeast-1
+  ap-southeast-2
+  ap-southeast-3
+  ap-southeast-4
+  ca-central-1
+  cn-north-1
+  cn-northwest-1
+  eu-central-1
+  eu-north-1
+  eu-south-1
+  eu-south-2
+  eu-west-1
+  eu-west-2
+  eu-west-3
+  il-central-1
+  me-central-1
+  me-south-1
+  sa-east-1
+  us-east-1
+  us-east-2
+  us-west-1
+  us-west-2
+)
+
+_aws_radar_list_profiles() {
+  local config_file credentials_file line name
+  local -a profiles
+  config_file=${AWS_CONFIG_FILE:-$HOME/.aws/config}
+  credentials_file=${AWS_SHARED_CREDENTIALS_FILE:-$HOME/.aws/credentials}
+
+  if [[ -r $config_file ]]; then
+    while IFS= read -r line; do
+      if [[ $line == '[profile '*']' ]]; then
+        name=${line#\[profile }
+        name=${name%\]}
+        profiles+=($name)
+      elif [[ $line == '[default]' ]]; then
+        profiles+=(default)
+      fi
+    done < $config_file
+  fi
+
+  if [[ -r $credentials_file ]]; then
+    while IFS= read -r line; do
+      if [[ $line == \[*\] && $line != '[profile '*']' ]]; then
+        name=${line#\[}
+        name=${name%\]}
+        profiles+=($name)
+      fi
+    done < $credentials_file
+  fi
+
+  print -l -- ${(u)profiles}
+}
+
+_aws_radar_csv() {
+  local expl=$1
+  shift
+  local -a values
+  values=("$@")
+  if [[ $PREFIX == *,* ]]; then
+    IPREFIX=${PREFIX%,*},
+    PREFIX=${PREFIX##*,}
+  fi
+  _describe -t "$expl" "$expl" values
+}
+
+_aws_radar_profiles() {
+  local -a profiles
+  profiles=(${(f)"$(_aws_radar_list_profiles)"})
+  _aws_radar_csv profile $profiles
+}
+
+_aws_radar_regions_csv() {
+  _aws_radar_csv region $_aws_radar_regions
+}
+
+_aws_radar_scan_args=(
+  '--profiles[要扫描的 AWS profile，逗号分隔]:profiles:_aws_radar_profiles'
+  '--regions[要扫描的区域，逗号分隔]:regions:_aws_radar_regions_csv'
+  '--role-name[跨账号扮演的角色名]:role:'
+  '--accounts[配合 --role-name 使用的账号 ID，逗号分隔]:accounts:'
+  '--source-profile[扮演角色时使用的源 profile]:profile:_aws_radar_profiles'
+  '--workers[并发扫描数]:workers:'
+)
+
+_aws-radar() {
+  local context state state_descr line
+  typeset -A opt_args
+  zstyle ':completion:*:*:aws-radar:*' prefix-needed false
+  local -a commands
+  commands=(
+    'lookup:查询一个或多个 IP'
+    'inventory:导出所有账号和区域的完整快照'
+    'merge-inventory:把多份完整快照合并成一份查询文件'
+    'audit-sg:核对安全组里的网段是否属于你的 AWS 资源'
+    'trace:输入 URL，追踪它当前对应的 AWS 资源'
+    'lb:输入负载均衡器 DNS，查出账号、区域和后端资源'
+    'dns:输入负载均衡器 DNS，查出账号、区域和后端资源'
+    'who-allows:反查哪些安全组规则引用了这个 IP、实例或负载均衡'
+    'stale:找出安全组里已经找不到对应资源的单个 IP'
+    'instance:按实例 ID、账号 profile 和区域查询 EC2'
+    'sg-users:查询某个区域里哪些 EC2 和负载均衡器使用了指定安全组'
+    'endpoint:查询 RDS、Aurora 或 ElastiCache 终端节点'
+    'profiles:列出本机可用的 AWS profile'
+  )
+
+  _arguments -C \
+    '(-h --help)'{-h,--help}'[显示帮助]' \
+    '1:command:->command' \
+    '*::arg:->args'
+
+  case $state in
+    command)
+      _describe -t commands 'aws-radar command' commands
+      ;;
+    args)
+      case $words[1] in
+        lookup)
+          _arguments \
+            '--file[从文件读取 IP，每行一个]:file:_files' \
+            '--inventory[使用已生成的清单文件，不再现场扫描]:inventory:_files' \
+            '--json[输出 JSON]' \
+            '--no-ranges[不查询 AWS 公开地址段]' \
+            $_aws_radar_scan_args
+          ;;
+        inventory)
+          _arguments \
+            '(-o --output)'{-o,--output}'[快照输出路径]:output:_files' \
+            $_aws_radar_scan_args
+          ;;
+        merge-inventory)
+          _arguments \
+            '(-o --output)'{-o,--output}'[合并结果输出路径]:output:_files' \
+            '*:snapshot:_files'
+          ;;
+        audit-sg)
+          _arguments \
+            '--inventory[已有清单；省略则先现场生成]:inventory:_files' \
+            '--unmatched-hosts[只显示当前找不到归属的单个主机地址]' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          ;;
+        trace)
+          _arguments \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          ;;
+        lb|dns)
+          _arguments \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          ;;
+        who-allows)
+          _arguments \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          ;;
+        stale)
+          _arguments \
+            '--inventory[已有清单；省略则先现场生成]:inventory:_files' \
+            '--allowlist[白名单文件]:allowlist:_files' \
+            '--whitelist[白名单文件]:whitelist:_files' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          ;;
+        instance)
+          _arguments \
+            '--profile[这台实例所在账号的 AWS profile]:profile:_aws_radar_profiles' \
+            '--region[这台实例所在区域]:region:->region' \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]'
+          if [[ $state == region ]]; then
+            _describe -t regions 'region' _aws_radar_regions
+          fi
+          ;;
+        sg-users)
+          _arguments \
+            '--profile[安全组所在账号的 AWS profile]:profile:_aws_radar_profiles' \
+            '--region[安全组所在区域]:region:->region' \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]'
+          if [[ $state == region ]]; then
+            _describe -t regions 'region' _aws_radar_regions
+          fi
+          ;;
+        endpoint)
+          _arguments \
+            '--profile[只查这一个账号 profile]:profile:_aws_radar_profiles' \
+            '--region[只查这一个区域]:region:->region' \
+            '--inventory[使用已生成的完整快照，不再访问 AWS]:inventory:_files' \
+            '--json[输出 JSON]' \
+            $_aws_radar_scan_args
+          if [[ $state == region ]]; then
+            _describe -t regions 'region' _aws_radar_regions
+          fi
+          ;;
+        profiles)
+          _arguments '(-h --help)'{-h,--help}'[显示帮助]'
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_aws-radar "$@"
