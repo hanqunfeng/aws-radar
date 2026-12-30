@@ -163,6 +163,59 @@ def _zsh_candidates(cwd, home, words):
     return _parse_zsh_candidates(result.stdout)
 
 
+def _zsh_completion_output(cwd, home, words, menu_select=False):
+    """Return raw Tab listing text for the last word."""
+    zsh = shutil.which("zsh")
+    if zsh is None:
+        pytest.skip("zsh is required for live completion tests")
+
+    work = Path(cwd)
+    home_dir = Path(home)
+    mark = work / ".zsh-comp-mark"
+    setup = work / ".zsh-comp-setup"
+    menu_line = (
+        'zstyle ":completion:*:*:*:*:*" menu select'
+        if menu_select
+        else 'zstyle ":completion:*" menu no'
+    )
+    setup.write_text(
+        "\n".join(
+            [
+                'PS1="PROMPT> "',
+                "unsetopt prompt_cr prompt_sp",
+                f"HOME={home_dir}",
+                f"fpath=({Path('completions').resolve()} $fpath)",
+                "autoload -Uz compinit && compinit -u -D",
+                menu_line,
+                'zstyle ":completion:*" list-prompt ""',
+                f"cd {work}",
+                f"print ready > {mark}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["HOME"] = str(home_dir)
+    env["TERM"] = "xterm-256color"
+    env["AWS_RADAR_COMP_MARK"] = str(mark)
+    env["AWS_RADAR_COMP_SETUP"] = str(setup)
+    env["AWS_RADAR_COMP_LINE"] = " ".join(words)
+    result = subprocess.run(
+        [zsh, "-f", "-c", _ZSH_DRIVER],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if result.returncode != 0:
+        raise AssertionError(
+            "zsh completion driver failed:\n"
+            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
+    return _ANSI_RE.sub("", result.stdout).replace("\b", "")
+
+
 def test_zsh_completion_offers_commands_flags_profiles_regions_and_files(tmp_path, monkeypatch):
     home = tmp_path / "home"
     aws_dir = home / ".aws"
@@ -194,6 +247,20 @@ def test_zsh_completion_offers_commands_flags_profiles_regions_and_files(tmp_pat
     assert "staging" in partial
     assert "cn-north-1" in regions
     assert any(item.endswith("inventory.json") for item in files)
+
+
+def test_zsh_completion_lists_command_descriptions_beside_command_names(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+    listing = _zsh_completion_output(work, home, ["aws-radar", ""], menu_select=True)
+    lines = [line.rstrip() for line in listing.splitlines()]
+
+    assert any("lookup" in line and "查询一个或多个 IP" in line for line in lines)
+    assert any("inventory" in line and "导出所有账号和区域的完整快照" in line for line in lines)
 
 
 def test_readme_documents_project_completion_script_and_symlink():

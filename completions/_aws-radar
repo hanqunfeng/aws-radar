@@ -116,7 +116,6 @@ _aws-radar() {
   )
 
   _arguments -C \
-    '(-h --help)'{-h,--help}'[显示帮助]' \
     '1:command:->command' \
     '*::arg:->args'
 
